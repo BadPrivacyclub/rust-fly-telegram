@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.2
+
+Modules can add their own pages and Overview widgets to the web panel.
 
 ### New
 
