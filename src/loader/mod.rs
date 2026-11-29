@@ -21,6 +21,7 @@ pub mod installer;
 pub mod manifest;
 pub mod meta;
 pub mod metrics;
+pub mod panel;
 pub mod peers;
 pub mod platform;
 pub mod quota;
@@ -89,6 +90,7 @@ struct Module {
     config: Vec<ConfigField>,
     has_events: bool,
     schedules: Vec<schedule::Schedule>,
+    panel: Option<panel::PanelSpec>,
 }
 
 /// I pass this to a handler: the account that received the message.
@@ -111,6 +113,10 @@ pub struct ModuleSummary {
     pub config: Vec<ConfigEntry>,
     pub events: bool,
     pub metrics: metrics::ModuleMetrics,
+    /// What the module adds to the panel, when it may show it.
+    pub panel: Option<panel::PanelSpec>,
+    /// The module defines a panel but lacks `panel.ui`.
+    pub panel_blocked: bool,
     /// Permission checks of a sandboxed module since the start.
     pub usage: Vec<quota::PermissionUse>,
 }
@@ -326,6 +332,7 @@ impl Loader {
         let help = meta::parse_help(&lua, &table, &command_names);
         let config = meta::parse_config(&lua, &table);
         let schedules = schedule::read(&name, &table);
+        let panel = panel::read(&name, &table);
         let has_events = events::HANDLERS
             .iter()
             .any(|handler| table.get::<Function>(*handler).is_ok());
@@ -356,6 +363,7 @@ impl Loader {
             config,
             has_events,
             schedules,
+            panel,
         };
         call_hook(&module, "on_load");
         let replaced = self.modules.write().await.insert(name, module);
@@ -461,6 +469,11 @@ impl Loader {
                 config,
                 events: module.has_events,
                 usage: self.usage.for_module(name),
+                panel: module
+                    .panel
+                    .clone()
+                    .filter(|_| panel::panel_allowed(&module.manifest)),
+                panel_blocked: module.panel.is_some() && !panel::panel_allowed(&module.manifest),
                 metrics: self.metrics.snapshot(
                     name,
                     (!module.manifest.trusted).then(|| module.lua.used_memory()),
@@ -1932,6 +1945,44 @@ mod tests {
         assert_eq!(names, vec!["x".to_string()]);
         assert!(!is_module_file(&dir.join("fly.d.lua")));
         assert!(is_module_file(&dir.join("x.lua")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn sandboxed_panels_need_their_permission() {
+        let source = r#"
+            local M = { commands = {} }
+            M.panel = { title = "Prices", render = "page", widget = "card" }
+            function M.page(ctx) return { { type = "heading", text = "Hi" } } end
+            function M.card(ctx) return "ok" end
+            return M
+        "#;
+        let (loader, dir) = loader_with(&[("prices.lua", source)]).await;
+        let summary = |list: &[ModuleSummary]| {
+            list.iter()
+                .find(|m| m.info.name == "prices")
+                .cloned()
+                .unwrap()
+        };
+        let before = summary(&loader.summaries().await);
+        assert!(before.panel.is_none() && before.panel_blocked);
+        assert!(loader.panel_widgets().await.is_empty());
+        let error = loader.panel_render("prices", false).await.unwrap_err();
+        assert!(error.to_string().contains("panel.ui"), "{error}");
+
+        loader
+            .set_permissions("prices", vec!["panel.ui".into()], Default::default(), false)
+            .await
+            .unwrap();
+        let after = summary(&loader.summaries().await);
+        let spec = after.panel.unwrap();
+        assert!(spec.page && spec.has_widget && !after.panel_blocked);
+        assert_eq!(
+            loader.panel_widgets().await,
+            vec![("prices".to_string(), "Prices".to_string())]
+        );
+        let error = loader.panel_render("prices", false).await.unwrap_err();
+        assert!(error.to_string().contains("no Telegram account"), "{error}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

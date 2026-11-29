@@ -116,6 +116,35 @@
 ---@field title? string With `chat_edit_title`
 ---@field pinned_id? integer With `pin_message`
 
+---@class FlyPanel
+---@field title? string Navigation label; the module name by default
+---@field icon? string A panel icon name such as `chart` or `bolt`
+---@field render? string Function returning the components of the page
+---@field widget? string Function returning the components of an Overview card
+---@field refresh? integer Seconds between automatic refreshes, at least 5
+
+---A component of a panel page. A bare string is a line of text.
+---@class FlyComponent
+---@field type "text"|"heading"|"stat"|"stats"|"table"|"list"|"button"|"form"|"chart"|"progress"|"alert"|"code"|"divider"|"link"|"row"|"card"
+---@field text? string `text`, `heading`, `alert`, `code`, `link`
+---@field style? string `text`: normal, muted, mono, bold; `button`: normal, primary, danger
+---@field label? string `stat`, `button`, `progress`
+---@field value? any `stat`; `progress` from 0 to 1
+---@field hint? string `stat`
+---@field items? any[] `stats` (stat tables) or `list` (strings)
+---@field columns? string[] `table`
+---@field rows? any[][] `table`, up to 500
+---@field action? string `button` and `form`: passed to `M.on_panel`
+---@field confirm? string `button`: asks before running
+---@field fields? {name: string, type?: "text"|"number"|"textarea"|"select"|"checkbox", label?: string, value?: any, options?: any[], placeholder?: string}[] `form`
+---@field submit? string `form` button label
+---@field kind? string `chart`: line or bar; `alert`: info, ok, warn, error
+---@field labels? string[] `chart`
+---@field series? {name?: string, values: number[]}[] `chart`, up to 8
+---@field url? string `link`, http or https only
+---@field title? string `card`
+---@field children? FlyComponent[] `row` and `card`
+
 ---@class FlyFetchOptions
 ---@field method? string
 ---@field headers? table<string, string>
@@ -172,6 +201,8 @@
 ---@field on_read? fun(ctx: Ctx, ev: {chat_id: integer, max_id: integer}) The other side read up to `max_id`; needs `telegram.read`
 ---@field on_story? fun(ctx: Ctx, ev: {chat_id: integer, story_id: integer, deleted: boolean}) Needs `telegram.read`
 ---@field on_chat_action? fun(ctx: Ctx, ev: FlyChatActionEvent) Service messages other than joins and leaves; needs `telegram.read`
+---@field panel? FlyPanel A page and an Overview widget in the web panel; sandboxed modules need `panel.ui`
+---@field on_panel? fun(ctx: Ctx, action: string, values: table): {toast?: string, error?: string, refresh?: boolean}? A button or form of the panel page was used
 ---@field on_callback? fun(ctx: Ctx, data: string, ev: {event_id: integer, label: string}) A button of `ctx:notify` was pressed in the inbox
 ---@field on_load? fun()
 ---@field on_unload? fun()

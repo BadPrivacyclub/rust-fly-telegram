@@ -11,6 +11,7 @@ directory. They load at startup and **reload automatically** when you save the f
 - [Events: `M.on_message`](#events-mon_message)
 - [More events and schedules](#more-events-and-schedules)
 - [The `ctx` API](#the-ctx-api)
+- [Pages and widgets in the panel](#pages-and-widgets-in-the-panel)
 - [History, sending, moderation, and the platform](#history-sending-moderation-and-the-platform)
 - [The `ui` library](#the-ui-library)
 - [The `json` library](#the-json-library)
@@ -433,6 +434,60 @@ the same ones the panel editor shows.
 
 ---
 
+## Pages and widgets in the panel
+
+A module can add a page to the panel navigation and a card to the Overview. It returns a
+tree of components; the panel draws them, so the page looks like the rest of the panel and
+no markup or script of the module reaches the browser. Sandboxed modules need `panel.ui`.
+
+```lua
+M.panel = {
+    title = "Prices",   -- navigation label
+    icon = "chart",
+    render = "page",    -- the page
+    widget = "card",    -- a card on the Overview
+    refresh = 30,       -- seconds; omit for no automatic refresh
+}
+
+function M.page(ctx)
+    local rows = {}
+    for symbol, price in pairs(ctx:db_get("prices") or {}) do
+        rows[#rows + 1] = { symbol, price }
+    end
+    return {
+        { type = "stats", items = { { label = "Tracked", value = #rows }, { label = "Alerts", value = 2 } } },
+        { type = "chart", kind = "line", labels = { "Mon", "Tue", "Wed" }, series = { { name = "BTC", values = { 95, 97, 96 } } } },
+        { type = "table", columns = { "Symbol", "Price" }, rows = rows },
+        { type = "form", action = "add", submit = "Track", fields = {
+            { name = "symbol", label = "Symbol", placeholder = "ETH" },
+            { name = "alert", type = "number", label = "Alert below" },
+        } },
+        { type = "button", label = "Clear", action = "clear", style = "danger", confirm = "Remove all?" },
+    }
+end
+
+function M.card(ctx)
+    return { { type = "stat", label = "BTC", value = "97 000", hint = "updated a minute ago" } }
+end
+
+function M.on_panel(ctx, action, values)
+    if action == "add" then
+        -- values.symbol, values.alert
+        return { toast = "Tracking " .. values.symbol }
+    end
+    return { refresh = true }
+end
+```
+
+Components: `text`, `heading`, `stat`, `stats`, `table`, `list`, `button`, `form` (text, number,
+textarea, select, checkbox fields), `chart` (line or bar), `progress`, `alert`, `code`,
+`divider`, `link` (http and https only), and `row` and `card` to group others; a bare string
+is a line of text. Unknown components and fields are dropped, texts are clipped, a render
+returns at most 1500 components nested up to 6 levels, and every value is shown as text.
+Pages, widgets, and actions run on the first connected account, within the usual time limit.
+
+---
+
 ## History, sending, moderation, and the platform
 
 `fly.d.lua` (see [Debugging and testing](#debugging-and-testing)) lists every argument and
@@ -592,6 +647,7 @@ Every other module runs **sandboxed**:
 | `telegram.moderate` | `ban`, `mute`, `unrestrict`, `kick` |
 | `telegram.presence` | `on_status` and `on_typing` |
 | `module.call:<name>` | `ctx:call` to module `<name>` |
+| `panel.ui` | A page and an Overview widget in the web panel |
 | `secrets` | Environment variables |
 | `shell` | Running programs ⚠️ |
 | `modules.install` | Installing other modules ⚠️ |

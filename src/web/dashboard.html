@@ -28,6 +28,14 @@
     .perm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .perm-grid label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .text-danger { color: var(--danger); }
+    .mp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+    .mp-stat { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+    .mp-stat .v { font-size: 20px; font-weight: 650; }
+    .mp-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+    .mp-row > * { flex: 1 1 220px; min-width: 0; }
+    .mp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .mp-table th, .mp-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+    .mp-chart { width: 100%; height: 160px; }
     .scope-fields { display: grid; gap: 4px; padding-left: 24px; }
     .input-sm { padding: 4px 8px; font-size: 12px; }
     @media (max-width: 820px) { .perm-grid { grid-template-columns: 1fr; } }
@@ -59,6 +67,11 @@
       <button class="nav-item" data-page="backups"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></svg><span data-i18n="Backups">Backups</span></button>
       <button class="nav-item" data-page="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span data-i18n="Settings">Settings</span></button>
 
+      <div id="nav-modules" class="hidden">
+        <div class="small faint" style="padding:12px 12px 4px" data-i18n="Module pages">Module pages</div>
+        <div id="nav-modules-list"></div>
+      </div>
+
       <div class="sidebar-footer">
         <div class="row between">
           <div class="tabs">
@@ -81,6 +94,14 @@
         <div class="card"><div class="stack" id="inbox-list"></div></div>
       </section>
 
+      <section class="page hidden" id="page-modpage">
+        <div class="page-head">
+          <div><h1 id="modpage-title">-</h1><p id="modpage-sub"></p></div>
+          <div class="row"><button class="btn btn-sm" id="modpage-refresh" data-i18n="Refresh">Refresh</button></div>
+        </div>
+        <div class="stack" id="modpage-body" data-module=""></div>
+      </section>
+
       <section class="page" id="page-overview">
         <div class="page-head">
           <div>
@@ -98,6 +119,7 @@
           </div>
           <div class="checklist" id="checklist"></div>
         </div>
+        <div class="grid grid-2 hidden" id="module-widgets" style="margin-bottom:16px"></div>
         <div class="grid grid-4">
           <div class="card hover-lift"><div class="stat-head"><div class="stat-label" data-i18n="Uptime">Uptime</div><div class="stat-icon tint-1"><i data-icon="timer"></i></div></div><div class="stat-value" id="stat-uptime">-</div><div class="stat-sub" id="stat-conn"></div></div>
           <div class="card hover-lift"><div class="stat-head"><div class="stat-label" data-i18n="Commands">Commands</div><div class="stat-icon tint-2"><i data-icon="keyboard"></i></div></div><div class="stat-value" id="stat-commands">-</div><div class="stat-sub" id="stat-errors"></div></div>
@@ -464,6 +486,13 @@
       "Set a panel password so the panel is not only protected by one-time links.": "Задайте пароль панели, чтобы вход не зависел только от одноразовых ссылок.",
       "Your database is stored unencrypted. Set a master password in Settings → Security.": "База хранится без шифрования. Задайте мастер-пароль в Настройки → Безопасность.",
       "Grant permissions": "Выдать разрешения",
+      "Module pages": "Страницы модулей",
+      "Refresh": "Обновить",
+      "Module": "Модуль",
+      "Loading": "Загрузка",
+      "panel page": "страница в панели",
+      "panel blocked": "панель скрыта",
+      "Grant panel.ui to show its page": "Выдайте panel.ui, чтобы показать его страницу",
       "Download types": "Скачать типы",
       "Encrypted backups in Telegram": "Зашифрованные бэкапы в Telegram",
       "The backup is encrypted with its own password and kept in a private channel of your first account. It includes the key of sealed settings, so a restore on another computer keeps your API hash and module secrets. Sessions are never included.": "Бэкап шифруется собственным паролем и хранится в приватном канале первого аккаунта. В нём есть ключ запечатанных настроек, поэтому при восстановлении на другом компьютере API hash и секреты модулей сохранятся. Сессии в бэкап не попадают.",
@@ -805,12 +834,15 @@
 
     function showPage(page) {
       currentPage = page;
-      document.querySelectorAll(".page").forEach((el) => el.classList.toggle("hidden", el.id !== `page-${page}`));
+      const sectionId = page.startsWith("mod:") ? "page-modpage" : `page-${page}`;
+      clearTimeout(modpageTimer);
+      if (page.startsWith("mod:")) loadModulePage(page.slice(4));
+      document.querySelectorAll(".page").forEach((el) => el.classList.toggle("hidden", el.id !== sectionId));
       document.querySelectorAll(".nav-item").forEach((el) => el.classList.toggle("active", el.dataset.page === page));
       $("sidebar").classList.remove("open");
       Fly.store.set("fly.page", page);
       if (location.hash !== `#${page}`) history.replaceState(null, "", `#${page}`);
-      ({ inbox: loadInbox, overview: loadStatus, accounts: loadAccounts, export: loadExports, recovery: loadRecovery, automations: loadRules, tasks: loadJobs, modules: loadModules, logs: () => loadLogs(true), antidelete: () => { loadAdSettings(); loadDeleted(); }, backups: () => { loadSettings(); loadOffsite(); }, settings: () => { loadSettings(); loadPremium(); loadDevices(); loadPanelSessions(); } })[page]?.();
+      ({ inbox: loadInbox, overview: () => { loadStatus(); loadWidgets(); }, accounts: loadAccounts, export: loadExports, recovery: loadRecovery, automations: loadRules, tasks: loadJobs, modules: loadModules, logs: () => loadLogs(true), antidelete: () => { loadAdSettings(); loadDeleted(); }, backups: () => { loadSettings(); loadOffsite(); }, settings: () => { loadSettings(); loadPremium(); loadDevices(); loadPanelSessions(); } })[page]?.();
     }
     document.querySelectorAll(".nav-item").forEach((el) => el.addEventListener("click", () => showPage(el.dataset.page)));
     $("menu-toggle").addEventListener("click", () => $("sidebar").classList.toggle("open"));
@@ -1018,6 +1050,139 @@
       return `<div class="row between small faint" style="gap:8px;flex-wrap:wrap"><span>${parts.join(" · ")}</span>${spark}</div>`;
     }
 
+    // Pages and widgets of modules. Every value is escaped; the server keeps only known
+    // components, so a module cannot put markup or scripts into the panel.
+    let modpageTimer = null;
+    let widgetsTimer = null;
+
+    function renderModuleNav() {
+      const pages = (modulesData || []).filter((m) => m.enabled && m.panel && m.panel.page);
+      $("nav-modules").classList.toggle("hidden", !pages.length);
+      $("nav-modules-list").innerHTML = pages.map((m) => `
+        <button class="nav-item" data-page="mod:${esc(m.name)}">${Fly.icon(m.panel.icon) || Fly.icon("grid")}<span>${esc(m.panel.title)}</span></button>`).join("");
+      $("nav-modules-list").querySelectorAll(".nav-item").forEach((el) => {
+        el.classList.toggle("active", el.dataset.page === currentPage);
+        el.addEventListener("click", () => showPage(el.dataset.page));
+      });
+    }
+
+    function chartSvg(c) {
+      const values = c.series.flatMap((s) => s.values);
+      if (!values.length) return "";
+      const max = Math.max(...values, 0), min = Math.min(...values, 0);
+      const span = max - min || 1, n = Math.max(...c.series.map((s) => s.values.length), 1);
+      const colors = ["var(--accent)", "var(--danger)", "#3fb68b", "#e0a030", "#8a7bd8", "#4aa3df", "#d0609a", "#888"];
+      const x = (i) => (n === 1 ? 50 : (i / (n - 1)) * 100);
+      const y = (v) => 95 - ((v - min) / span) * 90;
+      const shapes = c.series.map((s, si) => {
+        const color = colors[si % colors.length];
+        if (c.kind === "bar") {
+          const w = 90 / n / c.series.length;
+          return s.values.map((v, i) => `<rect x="${(i / n) * 100 + 5 + si * w}" y="${Math.min(y(v), y(0))}" width="${w * 0.9}" height="${Math.abs(y(v) - y(0))}" fill="${color}"/>`).join("");
+        }
+        return `<polyline fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke" points="${s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}"/>`;
+      }).join("");
+      const legend = c.series.length > 1 ? `<div class="small faint">${c.series.map((s, si) => `<span style="color:${colors[si % colors.length]}">&#9632;</span> ${esc(s.name)}`).join(" &nbsp; ")}</div>` : "";
+      return `<svg class="mp-chart" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${shapes}</svg>${legend}`;
+    }
+
+    function renderComponents(items) {
+      return (items || []).map((c) => {
+        switch (c.type) {
+          case "text": return `<p style="margin:0" class="${c.style === "muted" ? "muted" : c.style === "mono" ? "mono" : ""}">${c.style === "bold" ? `<b>${esc(c.text)}</b>` : esc(c.text)}</p>`;
+          case "heading": return `<h2 style="margin:4px 0 0">${esc(c.text)}</h2>`;
+          case "stat": return `<div class="mp-stat"><div class="small faint">${esc(c.label)}</div><div class="v">${esc(c.value)}</div>${c.hint ? `<div class="small faint">${esc(c.hint)}</div>` : ""}</div>`;
+          case "stats": return `<div class="mp-stats">${c.items.map((i) => renderComponents([{ ...i, type: "stat" }])).join("")}</div>`;
+          case "table": return `<div style="overflow-x:auto"><table class="mp-table">${c.columns.length ? `<thead><tr>${c.columns.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>` : ""}<tbody>${c.rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+          case "list": return `<ul style="margin:0;padding-left:18px">${c.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
+          case "button": return `<div><button class="btn btn-sm ${c.style === "primary" ? "btn-primary" : c.style === "danger" ? "btn-danger" : ""}" data-panel-action="${esc(c.action)}" ${c.confirm ? `data-panel-confirm="${esc(c.confirm)}"` : ""}>${esc(c.label)}</button></div>`;
+          case "form": return `<form class="stack" data-panel-form="${esc(c.action)}">${c.fields.map((f) => {
+            const id = `pf-${Math.random().toString(36).slice(2)}`;
+            let input;
+            if (f.type === "textarea") input = `<textarea class="input" id="${id}" name="${esc(f.name)}" placeholder="${esc(f.placeholder || "")}">${esc(f.value)}</textarea>`;
+            else if (f.type === "select") input = `<select class="input" id="${id}" name="${esc(f.name)}">${(f.options || []).map((o) => `<option value="${esc(o.value)}" ${o.value === f.value ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>`;
+            else if (f.type === "checkbox") return `<label class="row"><input type="checkbox" name="${esc(f.name)}" ${f.value ? "checked" : ""}> ${esc(f.label)}</label>`;
+            else input = `<input class="input" id="${id}" type="${f.type === "number" ? "number" : "text"}" name="${esc(f.name)}" value="${esc(f.value)}" placeholder="${esc(f.placeholder || "")}">`;
+            return `<div class="field"><label for="${id}">${esc(f.label)}</label>${input}</div>`;
+          }).join("")}<div><button class="btn btn-primary btn-sm" type="submit">${esc(c.submit)}</button></div></form>`;
+          case "chart": return chartSvg(c);
+          case "progress": return `<div><div class="small">${esc(c.label)} <span class="faint">${Math.round(c.value * 100)}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${(c.value * 100).toFixed(1)}%"></div></div></div>`;
+          case "alert": return `<div class="alert ${c.kind === "error" ? "err" : c.kind === "warn" ? "warn" : c.kind === "ok" ? "ok" : ""}">${esc(c.text)}</div>`;
+          case "code": return `<pre class="code-block" style="margin:0">${esc(c.text)}</pre>`;
+          case "divider": return `<hr style="border:0;border-top:1px solid var(--border);width:100%;margin:4px 0">`;
+          case "link": return `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.text)}</a>`;
+          case "row": return `<div class="mp-row">${renderComponents(c.children)}</div>`;
+          case "card": return `<div class="card stack">${c.title ? `<h2 style="margin:0">${esc(c.title)}</h2>` : ""}${renderComponents(c.children)}</div>`;
+          default: return "";
+        }
+      }).join("");
+    }
+
+    async function loadModulePage(name, quiet) {
+      const module = (modulesData || []).find((m) => m.name === name);
+      $("modpage-title").textContent = module?.panel?.title || name;
+      $("modpage-sub").textContent = `${Fly.t("Module")}: ${name}${module && !module.trusted ? ` · ${Fly.t("sandboxed")}` : ""}`;
+      const body = $("modpage-body");
+      body.dataset.module = name;
+      if (!quiet) body.innerHTML = `<p class="muted">${esc(Fly.t("Loading"))}</p>`;
+      try {
+        const page = await Fly.api(`/api/modules/${encodeURIComponent(name)}/panel`);
+        if (currentPage !== `mod:${name}`) return;
+        body.innerHTML = renderComponents(page.components) || `<p class="muted">${esc(Fly.t("Nothing here yet."))}</p>`;
+      } catch (err) {
+        body.innerHTML = `<div class="alert err">${esc(err.message)}</div>`;
+      }
+      clearTimeout(modpageTimer);
+      if (module?.panel?.refresh && currentPage === `mod:${name}`) {
+        modpageTimer = setTimeout(() => loadModulePage(name, true), module.panel.refresh * 1000);
+      }
+    }
+    $("modpage-refresh").addEventListener("click", () => loadModulePage($("modpage-body").dataset.module));
+
+    async function loadWidgets() {
+      clearTimeout(widgetsTimer);
+      let widgets = [];
+      try { widgets = await Fly.api("/api/panel/widgets"); } catch { widgets = []; }
+      $("module-widgets").classList.toggle("hidden", !widgets.length);
+      $("module-widgets").innerHTML = widgets.map((w) => `
+        <div class="card stack" data-module="${esc(w.module)}"><div class="row between"><h2 style="margin:0">${esc(w.title)}</h2><span class="small faint">${esc(w.module)}</span></div>${renderComponents(w.components)}</div>`).join("");
+      if (widgets.length) widgetsTimer = setTimeout(() => { if (currentPage === "overview") loadWidgets(); }, 30000);
+    }
+
+    async function runPanelAction(container, action, values) {
+      const module = container.closest("[data-module]")?.dataset.module;
+      if (!module) return;
+      try {
+        const result = await Fly.api(`/api/modules/${encodeURIComponent(module)}/panel/action`, { body: { action, values } });
+        if (result.error) Fly.toast(result.error, "err");
+        else if (result.toast) Fly.toast(result.toast, "ok");
+        if (result.refresh !== false) {
+          if (currentPage === `mod:${module}`) loadModulePage(module, true);
+          if (currentPage === "overview") loadWidgets();
+        }
+      } catch (err) {
+        Fly.toast(err.message, "err");
+      }
+    }
+    for (const root of ["modpage-body", "module-widgets"]) {
+      $(root).addEventListener("click", (e) => {
+        const button = e.target.closest("[data-panel-action]");
+        if (!button) return;
+        if (button.dataset.panelConfirm && !confirm(button.dataset.panelConfirm)) return;
+        runPanelAction(button, button.dataset.panelAction, {});
+      });
+      $(root).addEventListener("submit", (e) => {
+        const form = e.target.closest("[data-panel-form]");
+        if (!form) return;
+        e.preventDefault();
+        const values = {};
+        form.querySelectorAll("[name]").forEach((el) => {
+          values[el.name] = el.type === "checkbox" ? el.checked : el.type === "number" ? (el.value === "" ? null : Number(el.value)) : el.value;
+        });
+        runPanelAction(form, form.dataset.panelForm, values);
+      });
+    }
+
     function renderModules() {
       const q = $("module-search").value.trim().toLowerCase();
       const list = modulesData.filter((m) => {
@@ -1030,6 +1195,7 @@
       });
       const enabled = modulesData.filter((m) => m.enabled).length;
       $("modules-sub").textContent = `${enabled}/${modulesData.length} ${Fly.t("enabled")}`;
+      renderModuleNav();
       const prefix = statusData?.prefixes?.[0] || ".";
       $("module-grid").innerHTML = list.map((m) => `
         <div class="card module-card hover-lift ${m.enabled ? "" : "off"}" data-name="${esc(m.name)}">
@@ -1042,6 +1208,8 @@
             ${m.bundled ? `<span class="badge">${esc(Fly.t("bundled"))}</span>` : ""}
             ${m.events ? `<span class="badge">${esc(Fly.t("events"))}</span>` : ""}
             ${m.audit.length && !m.trusted ? `<span class="badge err">${esc(m.audit.join(", "))}</span>` : ""}
+            ${m.panel ? `<span class="badge info">${esc(Fly.t("panel page"))}</span>` : ""}
+            ${m.panel_blocked ? `<span class="badge warn" title="${esc(Fly.t("Grant panel.ui to show its page"))}">${esc(Fly.t("panel blocked"))}</span>` : ""}
           </div>
           <p class="desc">${esc(m.help.description || m.description || "")}</p>
           <div class="chips">${m.commands.map((c) => `<span class="chip">${esc(prefix + c)}</span>`).join("")}</div>
@@ -1138,7 +1306,7 @@
       openModal(`${module.name} · ${Fly.t("Settings")}`, form);
     }
 
-    const PERMISSIONS = ["network", "telegram.read", "telegram.history", "telegram.media", "telegram.send", "telegram.deleted", "telegram.moderate", "telegram.presence", "modules.install", "secrets", "shell", "core.admin"];
+    const PERMISSIONS = ["panel.ui", "network", "telegram.read", "telegram.history", "telegram.media", "telegram.send", "telegram.deleted", "telegram.moderate", "telegram.presence", "modules.install", "secrets", "shell", "core.admin"];
     const DANGEROUS = ["modules.install", "secrets", "shell", "core.admin"];
 
     function openPermissions(module) {
@@ -2705,7 +2873,7 @@
 
     syncLangTabs();
     loadSettings().then(loadStatus);
-    Fly.api("/api/modules").then((m) => { modulesData = m; }).catch(() => {});
+    Fly.api("/api/modules").then((m) => { modulesData = m; renderModuleNav(); }).catch(() => {});
     Fly.api("/api/automations").then((r) => { rulesCount = r.length; }).catch(() => {});
     Fly.api("/api/recovery").then((r) => {
       const lost = (r.accounts || []).filter((a) => a.lost).length;
@@ -2713,7 +2881,7 @@
       $("recovery-badge").classList.toggle("hidden", !lost);
     }).catch(() => {});
     const initial = location.hash.slice(1) || Fly.store.get("fly.page", "overview");
-    showPage(document.getElementById(`page-${initial}`) ? initial : "overview");
+    showPage(document.getElementById(`page-${initial}`) || initial.startsWith("mod:") ? initial : "overview");
     let inboxEvents = [];
     let inboxLast = 0;
     let inboxReadUpTo = 0;

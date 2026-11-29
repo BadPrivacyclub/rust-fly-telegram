@@ -21,6 +21,7 @@ pub const KNOWN_PERMISSIONS: &[&str] = &[
     "telegram.deleted",
     "telegram.moderate",
     "telegram.presence",
+    "panel.ui",
     "modules.install",
     "secrets",
     "shell",

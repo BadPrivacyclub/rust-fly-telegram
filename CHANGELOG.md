@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Module pages and widgets in the panel**: `M.panel = { title, icon, render, widget,
+  refresh }` adds a page to the navigation and a card to the Overview, built from
+  components (text, stats, tables, lists, charts, progress bars, alerts, buttons, and forms)
+  that `M.on_panel(ctx, action, values)` answers. The server keeps only known components and
+  fields and the panel escapes every value, so no markup or script of a module reaches the
+  page. Sandboxed modules need the new `panel.ui` permission.
+
 ## 0.3.1
 
 Much more for modules: reading history, richer sending, polls, moderation, new events,
