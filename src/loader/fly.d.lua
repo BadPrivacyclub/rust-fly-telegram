@@ -123,7 +123,9 @@
 ---@field help? FlyHelp
 ---@field config? FlyConfigField[]
 ---@field every? table<string, string> Interval such as `10m` or `2h` to handler name
----@field at? table<string, string> Local time such as `09:30` to handler name
+---@field at? table<string, string> `09:30`, `mon-fri 09:30`, or a cron expression such as `0 9 * * 1-5`, to handler name
+---@field exports? table<string, string|function> Functions other modules may call with `ctx:call`
+---@field on_event? table<string, string|fun(ctx: Ctx, data: any, ev: {name: string, from: string})> Bus events to handlers
 ---@field on_message? fun(ctx: Ctx, msg: FlyMessage) Needs `telegram.read`
 ---@field on_edit? fun(ctx: Ctx, msg: FlyMessage) Needs `telegram.read`
 ---@field on_delete? fun(ctx: Ctx, ev: FlyDeleteEvent) Needs `telegram.read`
@@ -329,7 +331,58 @@ function Ctx:db_get(key) end
 ---Stores a value; `nil` deletes the key. Sandboxed modules: at most 1000 keys, 256 KiB each.
 ---@param key string
 ---@param value any
-function Ctx:db_set(key, value) end
+---@param opts? {ttl?: integer} `ttl` makes the value expire after that many seconds
+function Ctx:db_set(key, value, opts) end
+
+---Adds to a number in one step, so parallel calls lose no increment. A missing key counts as 0.
+---@param key string
+---@param by? number 1 by default
+---@return number
+function Ctx:db_incr(key, by) end
+
+---Calls an export of another module, which runs with its own permissions. Needs `module.call:<module>`.
+---@param module string
+---@param export string
+---@return any
+function Ctx:call(module, export, ...) end
+
+---Sends an event to every module whose `M.on_event` handles `name`.
+---@param name string
+---@param data? any
+---@return integer listeners
+function Ctx:emit(name, data) end
+
+---Calls `handler(ctx, data)` once, 1 second to 30 days from now, also after a restart.
+---@param seconds integer
+---@param handler string Name of a function in the module table
+---@param data? any
+---@return string id
+function Ctx:after(seconds, handler, data) end
+
+---@param id string
+---@return boolean cancelled
+function Ctx:cancel_timer(id) end
+
+---Pending timers of this module.
+---@return {id: string, handler: string, at: integer}[]
+function Ctx:timers() end
+
+---Writes a file into `data/modules/<module>/`. Sandboxed modules: 10 MiB per file, 50 MiB in all.
+---@param name string Letters, digits, `.`, `_`, and `-`
+---@param data string
+---@return string path For `send_file`
+function Ctx:file_write(name, data) end
+
+---@param name string
+---@return string? data
+function Ctx:file_read(name) end
+
+---@param name string
+---@return boolean deleted
+function Ctx:file_delete(name) end
+
+---@return {name: string, path: string, size: integer}[]
+function Ctx:file_list() end
 
 ---Sorted keys that start with `prefix`.
 ---@param prefix string

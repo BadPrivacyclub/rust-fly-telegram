@@ -1,9 +1,10 @@
 //! Scheduled handlers: `M.every = { ["10m"] = "tick" }` and `M.at = { ["09:00"] = "morning" }`.
 //!
 //! A handler is called with `ctx` once per connected account, outside any chat. `every` waits a
-//! full interval after the start before its first run. `at` runs once a day at that local time;
-//! a run missed while the userbot was off is not made up. The days of `at` runs are stored, so a
-//! restart within the same minute does not run them twice.
+//! full interval after the start before its first run. `at` takes a time, days with a time, or
+//! a cron expression (see [`super::cron`]) in local time; a run missed while the userbot was off
+//! is not made up. The minute of the last `at` run is stored, so a restart within that minute
+//! does not run it twice.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -18,16 +19,13 @@ use super::{budget, clean_lua_error, context::Ctx, Account, Loader};
 const TICK: Duration = Duration::from_secs(20);
 /// The shortest interval of `every`.
 const MIN_INTERVAL: Duration = Duration::from_secs(60);
-/// How late an `at` run may start after its minute, for a tick that came late.
-const AT_GRACE_MINUTES: u32 = 3;
-/// Days of the last `at` runs, by `module:handler:session`.
+/// Minutes of the last `at` runs, by `module:handler:session`.
 const AT_RUNS_KEY: &str = "core.schedule_at_runs";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum When {
     Every(Duration),
-    /// Minutes after local midnight.
-    At(u32),
+    At(super::cron::Cron),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,12 +49,6 @@ pub fn parse_interval(text: &str) -> Option<Duration> {
     Some(Duration::from_secs(seconds))
 }
 
-pub fn parse_time(text: &str) -> Option<u32> {
-    let (hours, minutes) = text.trim().split_once(':')?;
-    let (hours, minutes): (u32, u32) = (hours.parse().ok()?, minutes.parse().ok()?);
-    (hours < 24 && minutes < 60).then_some(hours * 60 + minutes)
-}
-
 /// Reads `M.every` and `M.at`. Entries that do not parse are skipped with a warning.
 pub fn read(module: &str, table: &Table) -> Vec<Schedule> {
     let mut schedules = Vec::new();
@@ -73,12 +65,14 @@ pub fn read(module: &str, table: &Table) -> Vec<Schedule> {
     }
     if let Ok(at) = table.get::<Table>("at") {
         for (key, handler) in at.pairs::<String, String>().flatten() {
-            match parse_time(&key) {
-                Some(minutes) => schedules.push(Schedule {
-                    when: When::At(minutes),
+            match super::cron::Cron::parse(&key) {
+                Some(cron) => schedules.push(Schedule {
+                    when: When::At(cron),
                     handler,
                 }),
-                None => warn!("module '{module}': at['{key}'] needs a time such as 09:30"),
+                None => warn!(
+                    "module '{module}': at['{key}'] needs a time such as 09:30, mon-fri 09:30, or a cron expression"
+                ),
             }
         }
     }
@@ -86,12 +80,25 @@ pub fn read(module: &str, table: &Table) -> Vec<Schedule> {
     schedules
 }
 
-/// Whether an `at` run is due at `now_minutes` past midnight, given the day of the last run.
-fn at_due(at: u32, now_minutes: u32, today: &str, last_day: Option<&str>) -> bool {
-    now_minutes >= at && now_minutes < at + AT_GRACE_MINUTES && last_day != Some(today)
+/// Whether an `at` run is due in the minute `minute_key`, given the minute of the last run.
+fn at_due(matches: bool, minute_key: &str, last_run: Option<&str>) -> bool {
+    matches && last_run != Some(minute_key)
 }
 
 pub fn spawn(loader: Arc<Loader>) {
+    let timers = Arc::clone(&loader);
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
+        let mut seconds = 0u64;
+        loop {
+            interval.tick().await;
+            timers.fire_due_timers().await;
+            seconds += 1;
+            if seconds.is_multiple_of(60) {
+                timers.purge_expired().await;
+            }
+        }
+    });
     tokio::spawn(async move {
         let started = Instant::now();
         let last_every: Mutex<HashMap<String, Instant>> = Mutex::new(HashMap::new());
@@ -119,9 +126,7 @@ async fn tick(
         return;
     }
     let now = chrono::Local::now();
-    let today = now.format("%Y-%m-%d").to_string();
-    let now_minutes = now.format("%H").to_string().parse::<u32>().unwrap_or(0) * 60
-        + now.format("%M").to_string().parse::<u32>().unwrap_or(0);
+    let minute_key = now.format("%Y-%m-%d %H:%M").to_string();
     let mut at_runs = db
         .get(AT_RUNS_KEY)
         .await
@@ -148,10 +153,11 @@ async fn tick(
                             false
                         }
                     }
-                    When::At(at) => {
-                        let last_day = at_runs.get(&key).and_then(|v| v.as_str());
-                        if at_due(at, now_minutes, &today, last_day) {
-                            at_runs.insert(key.clone(), serde_json::Value::String(today.clone()));
+                    When::At(ref cron) => {
+                        let last_run = at_runs.get(&key).and_then(|v| v.as_str());
+                        if at_due(cron.matches_time(&now), &minute_key, last_run) {
+                            at_runs
+                                .insert(key.clone(), serde_json::Value::String(minute_key.clone()));
                             at_changed = true;
                             true
                         } else {
@@ -217,28 +223,21 @@ mod tests {
         assert_eq!(parse_interval("90s"), Some(Duration::from_secs(90)));
         assert_eq!(parse_interval("m"), None);
         assert_eq!(parse_interval("5x"), None);
-        assert_eq!(parse_time("09:30"), Some(570));
-        assert_eq!(parse_time("24:00"), None);
-        assert_eq!(parse_time("7:5"), Some(425));
     }
 
     #[test]
-    fn at_runs_once_a_day_and_does_not_make_up_missed_runs() {
-        assert!(at_due(540, 540, "2026-11-26", None));
-        assert!(at_due(540, 542, "2026-11-26", Some("2026-11-25")));
-        assert!(!at_due(540, 542, "2026-11-26", Some("2026-11-26")));
-        assert!(
-            !at_due(540, 600, "2026-11-26", None),
-            "an hour late is a missed run"
-        );
-        assert!(!at_due(540, 539, "2026-11-26", None));
+    fn at_runs_once_in_its_minute() {
+        assert!(at_due(true, "2026-11-26 09:00", None));
+        assert!(at_due(true, "2026-11-26 09:00", Some("2026-11-25 09:00")));
+        assert!(!at_due(true, "2026-11-26 09:00", Some("2026-11-26 09:00")));
+        assert!(!at_due(false, "2026-11-26 09:01", None));
     }
 
     #[test]
     fn module_tables_become_schedules() {
         let lua = mlua::Lua::new();
         let table: Table = lua
-            .load(r#"return { every = { ["10m"] = "tick", ["10s"] = "fast" }, at = { ["09:00"] = "morning", ["99:00"] = "bad" } }"#)
+            .load(r#"return { every = { ["10m"] = "tick", ["10s"] = "fast" }, at = { ["09:00"] = "morning", ["99:00"] = "bad", ["0 9 * * 1-5"] = "workday" } }"#)
             .eval()
             .unwrap();
         let schedules = read("m", &table);
@@ -246,12 +245,16 @@ mod tests {
             schedules,
             vec![
                 Schedule {
-                    when: When::At(540),
+                    when: When::At(super::super::cron::Cron::parse("09:00").unwrap()),
                     handler: "morning".into()
                 },
                 Schedule {
                     when: When::Every(Duration::from_secs(600)),
                     handler: "tick".into()
+                },
+                Schedule {
+                    when: When::At(super::super::cron::Cron::parse("0 9 * * 1-5").unwrap()),
+                    handler: "workday".into()
                 },
             ]
         );

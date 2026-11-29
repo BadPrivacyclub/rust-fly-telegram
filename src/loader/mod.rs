@@ -14,6 +14,7 @@ use tracing::{error, info, warn};
 
 pub mod budget;
 pub mod context;
+pub mod cron;
 pub mod events;
 pub mod http;
 pub mod installer;
@@ -21,6 +22,7 @@ pub mod manifest;
 pub mod meta;
 pub mod metrics;
 pub mod peers;
+pub mod platform;
 pub mod quota;
 pub mod requests;
 pub mod schedule;
@@ -172,6 +174,7 @@ pub struct Loader {
     pub(crate) requests: requests::Requests,
     pub(crate) metrics: metrics::Metrics,
     pub(crate) peers: peers::PeerCache,
+    pub(crate) timers: platform::Timers,
 }
 
 impl Loader {
@@ -194,6 +197,7 @@ impl Loader {
             requests: requests::Requests::default(),
             metrics: metrics::Metrics::default(),
             peers: peers::PeerCache::default(),
+            timers: platform::Timers::default(),
         };
         loader.refresh_premium().await?;
         Ok(loader)
@@ -496,10 +500,9 @@ impl Loader {
             .map(|p| p.trim().to_string())
             .filter(|p| !p.is_empty())
             .collect::<Vec<_>>();
-        if let Some(unknown) = permissions
-            .iter()
-            .find(|p| !manifest::KNOWN_PERMISSIONS.contains(&p.as_str()))
-        {
+        if let Some(unknown) = permissions.iter().find(|p| {
+            !manifest::KNOWN_PERMISSIONS.contains(&p.as_str()) && !platform::is_call_permission(p)
+        }) {
             anyhow::bail!("unknown permission '{unknown}'");
         }
         permissions.sort();
@@ -755,6 +758,17 @@ impl Loader {
                 .await?;
         }
         Ok(())
+    }
+
+    /// The manifest, module table, and Lua state of a loaded module.
+    pub(crate) async fn module_parts(&self, name: &str) -> Option<(ModuleManifest, Table, Lua)> {
+        self.modules.read().await.get(name).map(|module| {
+            (
+                module.manifest.clone(),
+                module.table.clone(),
+                module.lua.clone(),
+            )
+        })
     }
 
     /// Enabled modules with schedules, with what the scheduler needs to call them.
@@ -1766,6 +1780,49 @@ mod tests {
         assert_eq!(names, vec!["x".to_string()]);
         assert!(!is_module_file(&dir.join("fly.d.lua")));
         assert!(is_module_file(&dir.join("x.lua")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn timers_are_kept_limited_and_cancelled() {
+        let (loader, dir) = loader_with(&[("t.lua", "return { commands = {} }")]).await;
+        let timer = |id: &str| platform::Timer {
+            id: id.to_string(),
+            module: "t".into(),
+            handler: "later".into(),
+            at: platform::now() + 3600,
+            data: serde_json::json!({ "n": 1 }),
+            account: "main.session".into(),
+        };
+        for i in 0..platform::MAX_TIMERS {
+            loader.add_timer(timer(&i.to_string())).await.unwrap();
+        }
+        assert!(loader.add_timer(timer("extra")).await.is_err());
+        assert_eq!(loader.module_timers("t").await.len(), platform::MAX_TIMERS);
+        assert!(loader.cancel_timer("t", "5").await.unwrap());
+        assert!(!loader.cancel_timer("t", "5").await.unwrap());
+        assert!(!loader.cancel_timer("other", "6").await.unwrap());
+        let stored = loader.services.db.get("core.module_timers").await;
+        assert_eq!(stored.as_array().unwrap().len(), platform::MAX_TIMERS - 1);
+
+        loader
+            .set_permissions(
+                "t",
+                vec!["module.call:ai".into()],
+                Default::default(),
+                false,
+            )
+            .await
+            .unwrap();
+        assert!(loader
+            .set_permissions(
+                "t",
+                vec!["module.call:../x".into()],
+                Default::default(),
+                false
+            )
+            .await
+            .is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 

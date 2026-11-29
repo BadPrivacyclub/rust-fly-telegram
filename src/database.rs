@@ -125,6 +125,32 @@ impl Database {
         self.flush().await
     }
 
+    /// Replaces the value of `key` with what `change` makes of it, in one step, so parallel
+    /// changes do not overwrite each other. `Value::Null` removes the key.
+    pub async fn update<F>(&self, key: impl Into<String>, change: F) -> Result<Value>
+    where
+        F: FnOnce(Value) -> Result<Value>,
+    {
+        let key = key.into();
+        let next = {
+            let mut data = self.data.write().await;
+            let mut csv_values = self.csv_values.write().await;
+            let current = data.get(&key).cloned().unwrap_or(Value::Null);
+            let next = change(current)?;
+            update_csv_cache(&mut csv_values, &key, &next);
+            if next.is_null() {
+                data.remove(&key);
+                csv_values.remove(&key);
+            } else {
+                data.insert(key, next.clone());
+            }
+            next
+        };
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.flush().await?;
+        Ok(next)
+    }
+
     pub async fn keys_with_prefix(&self, prefix: &str) -> Vec<String> {
         let mut keys = self
             .data
@@ -451,6 +477,28 @@ mod tests {
         );
         let _ = tokio::fs::remove_file(encrypted_path(&path)).await;
         let _ = tokio::fs::remove_file(key_path(&path)).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn parallel_updates_lose_nothing() {
+        let (db, path) = temp_db().await;
+        let db = Arc::new(db);
+        let tasks = (0..50)
+            .map(|_| {
+                let db = Arc::clone(&db);
+                tokio::spawn(async move {
+                    db.update("count", |v| Ok(json!(v.as_i64().unwrap_or(0) + 1)))
+                        .await
+                })
+            })
+            .collect::<Vec<_>>();
+        for task in tasks {
+            task.await.unwrap().unwrap();
+        }
+        assert_eq!(db.get("count").await, json!(50));
+        db.update("count", |_| Ok(Value::Null)).await.unwrap();
+        assert!(db.get("count").await.is_null());
+        let _ = tokio::fs::remove_file(&path).await;
     }
 
     #[tokio::test]

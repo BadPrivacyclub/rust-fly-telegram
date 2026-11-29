@@ -18,6 +18,8 @@ pub enum Action {
     Network,
     /// Messages, members, and dialogs read from Telegram, counted one by one.
     History,
+    /// Events a module emits on the bus and calls to other modules.
+    Bus,
 }
 
 impl Action {
@@ -27,6 +29,7 @@ impl Action {
             Self::Message => (20.0, Duration::from_secs(3)),
             Self::Network => (60.0, Duration::from_secs(1)),
             Self::History => (2000.0, Duration::from_millis(50)),
+            Self::Bus => (60.0, Duration::from_millis(500)),
         }
     }
 
@@ -35,6 +38,7 @@ impl Action {
             Self::Message => "sends messages",
             Self::Network => "makes HTTP requests",
             Self::History => "reads from Telegram",
+            Self::Bus => "emits events or calls modules",
         }
     }
 }

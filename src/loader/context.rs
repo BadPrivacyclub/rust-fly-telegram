@@ -21,6 +21,7 @@ use crate::telegram;
 
 use super::manifest::ModuleManifest;
 mod ext;
+mod platform;
 mod read;
 
 use super::quota::{self, Action};
@@ -41,10 +42,12 @@ pub(crate) fn key_namespace(module: &str) -> String {
 /// Whether a sandboxed module may use `path`, relative to the data directory `base`. The text
 /// of the path must name a file inside an allowed directory, and when the file exists its real
 /// location must too, so a symbolic link inside the directory cannot point elsewhere.
-fn sandbox_file_allowed(base: &Path, path: &str) -> bool {
+fn sandbox_file_allowed(base: &Path, path: &str, extra: Option<&str>) -> bool {
     let normalized = path.replace('\\', "/");
     let Some(dir) = SANDBOX_FILE_DIRS
         .iter()
+        .copied()
+        .chain(extra)
         .find(|dir| normalized.starts_with(*dir))
     else {
         return false;
@@ -83,6 +86,8 @@ pub struct Ctx {
     chat_id: Option<i64>,
     /// A command the owner just sent, which may wait for a permission answer.
     interactive: bool,
+    /// How many `ctx:call` levels led to this call.
+    call_depth: u8,
     pub message: Arc<Mutex<Option<Message>>>,
 }
 
@@ -102,6 +107,7 @@ impl Ctx {
             trusted: manifest.trusted,
             chat_id: None,
             interactive: false,
+            call_depth: 0,
             message: Arc::new(Mutex::new(None)),
         }
     }
@@ -110,6 +116,14 @@ impl Ctx {
     pub fn with_chat(self, chat: Option<i64>) -> Self {
         Self {
             chat_id: chat,
+            ..self
+        }
+    }
+
+    /// The depth of a call made through `ctx:call`.
+    pub fn with_depth(self, depth: u8) -> Self {
+        Self {
+            call_depth: depth,
             ..self
         }
     }
@@ -315,11 +329,12 @@ impl Ctx {
     }
 
     fn check_file(&self, path: &str) -> mlua::Result<()> {
-        if self.trusted || sandbox_file_allowed(Path::new("."), path) {
+        let own = platform::module_dir(&self.module_name);
+        if self.trusted || sandbox_file_allowed(Path::new("."), path, Some(&own)) {
             return Ok(());
         }
         Err(mlua::Error::runtime(format!(
-            "module '{}' may only read files from {}",
+            "module '{}' may only read files from {} and {own}",
             self.module_name,
             SANDBOX_FILE_DIRS.join(", ")
         )))
@@ -603,6 +618,7 @@ impl UserData for Ctx {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
         ext::add_methods(methods);
         read::add_methods(methods);
+        platform::add_methods(methods);
 
         // `reply`, `answer`, and `edit` take `{ parse, split, silent, link_preview }` and return
         // the id of the last message sent, so a module can edit it later.
@@ -794,38 +810,6 @@ impl UserData for Ctx {
                     .map_err(rt)
             },
         );
-
-        methods.add_async_method("db_get", |lua, ctx, key: String| async move {
-            let value = ctx.db.get(&ctx.storage_key(&key)).await;
-            super::to_lua(&lua, &value)
-        });
-
-        methods.add_async_method(
-            "db_set",
-            |lua, ctx, (key, value): (String, mlua::Value)| async move {
-                let key = ctx.storage_key(&key);
-                if value.is_nil() {
-                    return ctx.db.remove(&key).await.map_err(rt);
-                }
-                let json = lua_to_json(&lua, value)?;
-                if !ctx.trusted {
-                    ctx.check_quota(&key, &json).await?;
-                }
-                ctx.db.set(key, json).await.map_err(rt)
-            },
-        );
-
-        methods.add_async_method("db_keys", |lua, ctx, prefix: String| async move {
-            let namespace = ctx.key_namespace();
-            let keys = ctx
-                .db
-                .keys_with_prefix(&ctx.storage_key(&prefix))
-                .await
-                .into_iter()
-                .filter_map(|key| key.strip_prefix(&namespace).map(str::to_string))
-                .collect::<Vec<_>>();
-            super::to_lua(&lua, &keys)
-        });
 
         methods.add_async_method("cfg", |lua, ctx, key: String| async move {
             let value = ctx.loader.config_value(&ctx.module_name, &key).await;
@@ -1648,7 +1632,7 @@ impl UserData for Ctx {
     }
 }
 
-fn lua_to_json(lua: &mlua::Lua, value: mlua::Value) -> mlua::Result<serde_json::Value> {
+pub(crate) fn lua_to_json(lua: &mlua::Lua, value: mlua::Value) -> mlua::Result<serde_json::Value> {
     // I let empty Lua tables serialize as empty objects, which is fine for stored state.
     lua.from_value::<serde_json::Value>(value)
 }
@@ -2735,6 +2719,10 @@ mod fetch_tests {
 mod file_tests {
     use super::*;
 
+    fn sandbox_file_allowed_for_test(base: &Path, path: &str) -> bool {
+        sandbox_file_allowed(base, path, Some("data/modules/m/"))
+    }
+
     #[test]
     fn sandboxed_files_stay_inside_downloads() {
         let base = std::env::temp_dir().join(format!("fly_files_{}", uuid::Uuid::new_v4()));
@@ -2743,11 +2731,20 @@ mod file_tests {
         std::fs::write(downloads.join("ok.txt"), "ok").unwrap();
         std::fs::write(base.join("database.json"), "{}").unwrap();
 
-        assert!(sandbox_file_allowed(&base, "data/downloads/ok.txt"));
-        assert!(sandbox_file_allowed(&base, r"data\downloads\ok.txt"));
-        assert!(sandbox_file_allowed(&base, "data/downloads/not-yet.bin"));
-        assert!(!sandbox_file_allowed(&base, "database.json"));
-        assert!(!sandbox_file_allowed(
+        assert!(sandbox_file_allowed_for_test(
+            &base,
+            "data/downloads/ok.txt"
+        ));
+        assert!(sandbox_file_allowed_for_test(
+            &base,
+            r"data\downloads\ok.txt"
+        ));
+        assert!(sandbox_file_allowed_for_test(
+            &base,
+            "data/downloads/not-yet.bin"
+        ));
+        assert!(!sandbox_file_allowed_for_test(&base, "database.json"));
+        assert!(!sandbox_file_allowed_for_test(
             &base,
             "data/downloads/../../database.json"
         ));
@@ -2758,7 +2755,7 @@ mod file_tests {
         let linked =
             std::os::windows::fs::symlink_file(base.join("database.json"), downloads.join("link"));
         if linked.is_ok() {
-            assert!(!sandbox_file_allowed(&base, "data/downloads/link"));
+            assert!(!sandbox_file_allowed_for_test(&base, "data/downloads/link"));
         }
         let _ = std::fs::remove_dir_all(base);
     }
