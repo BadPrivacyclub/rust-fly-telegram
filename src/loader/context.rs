@@ -848,20 +848,32 @@ impl UserData for Ctx {
                 .await)
         });
 
-        methods.add_async_method("notify", |_, ctx, text: String| async move {
-            ctx.throttle(Action::Message)?;
-            let html = format!(
-                "<b>{}</b>\n{}",
-                crate::notify::escape_html(&ctx.module_name),
-                crate::notify::escape_html(&text)
-            );
-            ctx.loader
-                .services
-                .notifier
-                .send(crate::notify::Topic::Module, &html)
-                .await;
-            Ok(())
-        });
+        // `opts.buttons` adds buttons to the inbox event: `{ { "Label", "data" }, ... }`. A press
+        // calls `M.on_callback(ctx, data, ev)` of the module.
+        methods.add_async_method(
+            "notify",
+            |_, ctx, (text, opts): (String, Option<mlua::Table>)| async move {
+                ctx.throttle(Action::Message)?;
+                let html = format!(
+                    "<b>{}</b>\n{}",
+                    crate::notify::escape_html(&ctx.module_name),
+                    crate::notify::escape_html(&text)
+                );
+                let buttons = match &opts {
+                    Some(opts) => opts.get::<Option<Vec<Vec<String>>>>("buttons")?,
+                    None => None,
+                }
+                .unwrap_or_default();
+                let actions = super::module_buttons(&ctx.module_name, &buttons)
+                    .map_err(mlua::Error::runtime)?;
+                ctx.loader
+                    .services
+                    .notifier
+                    .send_with_actions(crate::notify::Topic::Module, &html, actions)
+                    .await;
+                Ok(())
+            },
+        );
 
         methods.add_async_method(
             "install_module",

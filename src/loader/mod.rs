@@ -1279,6 +1279,50 @@ impl Loader {
         .await;
     }
 
+    /// Calls `M.on_callback(ctx, data, ev)` of a module for a button pressed in the inbox, on
+    /// the first connected account.
+    pub async fn module_callback(
+        self: &Arc<Self>,
+        module: &str,
+        data: &str,
+        event: u64,
+        label: &str,
+    ) -> Result<()> {
+        let disabled = core_settings::disabled_modules(&self.services.db).await;
+        if disabled.iter().any(|name| name == module) {
+            anyhow::bail!("module '{module}' is disabled");
+        }
+        let (manifest, table, lua) = self
+            .module_parts(module)
+            .await
+            .with_context(|| format!("module '{module}' is not loaded"))?;
+        let function = table
+            .get::<Function>("on_callback")
+            .with_context(|| format!("module '{module}' has no on_callback"))?;
+        let mut accounts = self.services.accounts.list().await;
+        accounts.sort_by(|a, b| a.session_file.cmp(&b.session_file));
+        let handle = accounts
+            .into_iter()
+            .next()
+            .context("no Telegram account is connected")?;
+        let account = Account {
+            client: handle.client.clone(),
+            session_file: handle.session_file.clone(),
+            own_user_id: Arc::new(OnceCell::new()),
+        };
+        let ctx = Ctx::new(Arc::clone(self), &account, &manifest);
+        let info = lua.create_table()?;
+        info.set("event_id", event)?;
+        info.set("label", label)?;
+        let call = function.call_async::<()>((ctx, data.to_string(), info));
+        let started = std::time::Instant::now();
+        let (result, cpu) = budget::measured(budget::limit_for(manifest.trusted), call).await;
+        let error = result.as_ref().err().map(clean_lua_error);
+        self.after_call(&manifest.name, cpu, started.elapsed(), error.as_deref())
+            .await;
+        result.map_err(|e| anyhow::anyhow!("{module}: {}", clean_lua_error(&e)))
+    }
+
     pub async fn dispatch_deletion(self: &Arc<Self>, account: Account, deletion: events::Deletion) {
         let chat = deletion.chat_id;
         self.dispatch_event(
@@ -1294,6 +1338,31 @@ impl Loader {
         )
         .await;
     }
+}
+
+/// Most buttons on one notification of a module.
+const MAX_BUTTONS: usize = 6;
+
+/// Inbox actions for the buttons of a module notification: `mod:<module>:<data>`.
+pub(crate) fn module_buttons(
+    module: &str,
+    buttons: &[Vec<String>],
+) -> std::result::Result<Vec<Action>, String> {
+    if buttons.len() > MAX_BUTTONS {
+        return Err(format!("a notification has at most {MAX_BUTTONS} buttons"));
+    }
+    buttons
+        .iter()
+        .map(|button| match button.as_slice() {
+            [label, data] if !label.trim().is_empty() && label.chars().count() <= 40 && data.len() <= 64 => {
+                Ok(Action::new(format!("mod:{module}:{data}"), label.trim()))
+            }
+            _ => Err(
+                "a button is { label, data }: a label of up to 40 characters and data of up to 64 bytes"
+                    .to_string(),
+            ),
+        })
+        .collect()
 }
 
 /// Calls `on_load` or `on_unload` of a module, if it defines one, within the execution budget.
@@ -1864,6 +1933,22 @@ mod tests {
         assert!(!is_module_file(&dir.join("fly.d.lua")));
         assert!(is_module_file(&dir.join("x.lua")));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn notification_buttons_are_checked() {
+        let buttons = vec![
+            vec!["Yes".to_string(), "yes:42".to_string()],
+            vec!["No".to_string(), "no:42".to_string()],
+        ];
+        let actions = module_buttons("alerts", &buttons).unwrap();
+        assert_eq!(actions[0].id, "mod:alerts:yes:42");
+        assert_eq!(actions[1].label, "No");
+        let too_many = vec![vec!["a".to_string(), "b".to_string()]; MAX_BUTTONS + 1];
+        assert!(module_buttons("m", &too_many).is_err());
+        assert!(module_buttons("m", &[vec!["only label".to_string()]]).is_err());
+        assert!(module_buttons("m", &[vec![" ".to_string(), "x".to_string()]]).is_err());
+        assert!(module_buttons("m", &[vec!["l".to_string(), "x".repeat(65)]]).is_err());
     }
 
     #[tokio::test]

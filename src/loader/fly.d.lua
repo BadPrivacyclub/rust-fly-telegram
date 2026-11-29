@@ -172,6 +172,7 @@
 ---@field on_read? fun(ctx: Ctx, ev: {chat_id: integer, max_id: integer}) The other side read up to `max_id`; needs `telegram.read`
 ---@field on_story? fun(ctx: Ctx, ev: {chat_id: integer, story_id: integer, deleted: boolean}) Needs `telegram.read`
 ---@field on_chat_action? fun(ctx: Ctx, ev: FlyChatActionEvent) Service messages other than joins and leaves; needs `telegram.read`
+---@field on_callback? fun(ctx: Ctx, data: string, ev: {event_id: integer, label: string}) A button of `ctx:notify` was pressed in the inbox
 ---@field on_load? fun()
 ---@field on_unload? fun()
 
@@ -452,9 +453,10 @@ function Ctx:prefix() end
 ---@return string
 function Ctx:help(query) end
 
----Adds a notification to the panel inbox.
+---Adds a notification to the panel inbox. With buttons, a press calls `M.on_callback`.
 ---@param text string
-function Ctx:notify(text) end
+---@param opts? {buttons?: {[1]: string, [2]: string}[]} Up to 6 `{ label, data }` pairs; data up to 64 bytes
+function Ctx:notify(text, opts) end
 
 ---Name, version, permissions, and trust of this module.
 ---@return {name: string, version: string, permissions: string[], trusted: boolean}

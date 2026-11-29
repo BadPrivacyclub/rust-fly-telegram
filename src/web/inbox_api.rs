@@ -47,15 +47,35 @@ pub async fn act(State(state): State<AppState>, Json(body): Json<ActionRequest>)
         );
     }
     let lang = crate::core_settings::language(state.db()).await;
-    match run_action(&state, &body.action, lang).await {
+    match run_action(&state, &body.action, lang, body.event).await {
         Ok(outcome) => Json(json!({ "ok": true, "outcome": outcome })).into_response(),
         Err(error) => api_error(StatusCode::BAD_REQUEST, format!("{error:#}")),
     }
 }
 
+/// The label of an open action, to show in place of the buttons once it was pressed.
+fn event_label(state: &AppState, action: &str) -> String {
+    state
+        .services
+        .notifier
+        .page(0)
+        .events
+        .iter()
+        .filter(|event| event.resolved.is_none())
+        .flat_map(|event| event.actions.iter())
+        .find(|candidate| candidate.id == action)
+        .map(|candidate| candidate.label.clone())
+        .unwrap_or_else(|| action.to_string())
+}
+
 /// Carries out an inbox action and returns what to show in place of the buttons. Every event
 /// offering an action on the same subject is resolved together.
-async fn run_action(state: &AppState, action: &str, lang: Lang) -> anyhow::Result<String> {
+async fn run_action(
+    state: &AppState,
+    action: &str,
+    lang: Lang,
+    event: u64,
+) -> anyhow::Result<String> {
     let (kind, subject) = action.split_once(':').unwrap_or((action, ""));
     let notifier = &state.services.notifier;
     match kind {
@@ -88,6 +108,17 @@ async fn run_action(state: &AppState, action: &str, lang: Lang) -> anyhow::Resul
             };
             notifier.resolve(action, outcome);
             Ok(outcome.to_string())
+        }
+        "mod" => {
+            let loader = state
+                .loader
+                .as_ref()
+                .context("modules are not loaded yet")?;
+            let (module, data) = subject.split_once(':').unwrap_or((subject, ""));
+            let label = event_label(state, action);
+            loader.module_callback(module, data, event, &label).await?;
+            notifier.resolve(action, &label);
+            Ok(label)
         }
         "perm.once" | "perm.scope" | "perm.always" | "perm.deny" => {
             let loader = state
