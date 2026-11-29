@@ -356,4 +356,61 @@ function ui.clip(text, max)
     return text:sub(1, utf8.offset(text, max + 1) - 1) .. "…"
 end
 
+local function width(value)
+    return utf8.len(value) or #value
+end
+
+-- Rows aligned in a monospaced block. With `header` the first row is set apart by a rule;
+-- `align` holds "l" or "r" per column, numbers align right by default.
+function ui.table(rows, opts)
+    opts = opts or {}
+    local widths, numeric = {}, {}
+    local cells = {}
+    for r, row in ipairs(rows or {}) do
+        cells[r] = {}
+        for c, value in ipairs(row) do
+            local text = tostring(value == nil and "" or value):gsub("[\r\n]", " ")
+            cells[r][c] = text
+            widths[c] = math.max(widths[c] or 0, width(text))
+            if numeric[c] == nil then numeric[c] = true end
+            if (r > 1 or not opts.header) and type(value) ~= "number" then numeric[c] = false end
+        end
+    end
+    local lines = {}
+    for r, row in ipairs(cells) do
+        local parts = {}
+        for c = 1, #widths do
+            local text = row[c] or ""
+            local pad = string.rep(" ", widths[c] - width(text))
+            local align = opts.align and opts.align[c] or (numeric[c] and "r" or "l")
+            parts[c] = align == "r" and (pad .. text) or (text .. pad)
+        end
+        lines[#lines + 1] = (table.concat(parts, "  "):gsub("%s+$", ""))
+        if r == 1 and opts.header then
+            local rule = {}
+            for c = 1, #widths do rule[c] = string.rep("-", widths[c]) end
+            lines[#lines + 1] = table.concat(rule, "  ")
+        end
+    end
+    return "```\n" .. table.concat(lines, "\n") .. "\n```"
+end
+
+local SPARKS = { "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█" }
+
+-- A line of bars for a list of numbers, scaled between their minimum and maximum.
+function ui.sparkline(values)
+    local low, high
+    for _, value in ipairs(values or {}) do
+        low = low and math.min(low, value) or value
+        high = high and math.max(high, value) or value
+    end
+    if not low then return "" end
+    local out = {}
+    for i, value in ipairs(values) do
+        local level = high == low and 4 or math.floor((value - low) / (high - low) * 7 + 0.5) + 1
+        out[i] = SPARKS[level]
+    end
+    return table.concat(out)
+end
+
 return ui

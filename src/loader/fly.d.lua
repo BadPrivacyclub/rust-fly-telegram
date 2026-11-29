@@ -22,7 +22,31 @@
 ---@field sender_is_bot? boolean
 ---@field chat_title? string
 ---@field action? "join"|"leave"|"other"
+---@field action_type? string Service message kind, such as `pin_message` or `chat_edit_title`
 ---@field action_users? integer[]
+---@field media_type? "photo"|"video"|"round"|"gif"|"voice"|"audio"|"document"|"sticker"|"poll"|"dice"|"contact"|"location"|"venue"|"webpage"|"other"
+---@field entities FlyEntity[] Links, mentions, hashtags, and formatting
+---@field forward_from? {sender_id?: integer, name?: string, date: integer}
+---@field thread_id? integer Forum topic of the message
+---@field custom_emoji table[]
+
+---@class FlyEntity
+---@field type string `url`, `text_url`, `mention`, `mention_name`, `hashtag`, `bold`, `code`, and so on
+---@field offset integer In UTF-16 code units
+---@field length integer
+---@field text string The text the entity covers
+---@field url? string For `text_url`
+---@field user_id? integer For `mention_name`
+---@field language? string For `pre`
+---@field emoji_id? string For `custom_emoji`
+
+---@class FlyTextOptions
+---@field parse? "markdown"|"html"|"plain" Markdown by default
+---@field split? boolean Split a long text into several messages; true by default
+---@field reply_to? integer
+---@field silent? boolean
+---@field link_preview? boolean
+---@field schedule? integer Seconds from now, 10 to 365 days
 
 ---@class FlyKeptMessage
 ---@field id integer
@@ -103,17 +127,32 @@
 ---@class Ctx
 local Ctx = {}
 
+---Sends a message to the current chat.
+---@param text string
+---@param opts? FlyTextOptions
+---@return integer? message_id
+function Ctx:reply(text, opts) end
+
 ---Replies to the current message.
 ---@param text string
-function Ctx:reply(text) end
-
----Sends a message to the current chat without replying.
----@param text string
-function Ctx:answer(text) end
+---@param opts? FlyTextOptions
+---@return integer? message_id
+function Ctx:answer(text, opts) end
 
 ---Edits the command message, or replies when it cannot be edited.
 ---@param text string
-function Ctx:edit(text) end
+---@param opts? FlyTextOptions
+function Ctx:edit(text, opts) end
+
+---Picks the text for the current language: the language itself, then English, then any.
+---@param texts table<string, any> Such as `{ en = "Done", ru = "Готово" }`
+---@return any
+function Ctx:i18n(texts) end
+
+---Shows a chat action such as "typing". Chats other than the current one or `me` need `telegram.send`.
+---@param chat? integer|string `nil` or `"here"`, `"me"`, `"@username"`, or a chat id
+---@param action? "typing"|"cancel"|"record_audio"|"record_video"|"record_round"|"choose_sticker"|"upload_photo"|"upload_video"|"upload_audio"|"upload_document"
+function Ctx:typing(chat, action) end
 
 ---Deletes the current message.
 function Ctx:delete() end
@@ -140,10 +179,45 @@ function Ctx:replied_text() end
 ---@param target? "here"|"me"
 function Ctx:schedule(seconds, text, target) end
 
----Sends to `"me"`, `"@username"`, or a chat id. Chats other than `me` need `telegram.send`.
----@param chat integer|string
+---Sends a message. Chats other than the current one or `me` need `telegram.send`.
+---@param chat? integer|string `nil` or `"here"`, `"me"`, `"@username"`, or a chat id
 ---@param text string
-function Ctx:send(chat, text) end
+---@param opts? FlyTextOptions
+---@return integer? message_id The id of the last message sent
+function Ctx:send(chat, text, opts) end
+
+---Edits a message this account sent. Needs `telegram.send` outside the current chat and `me`.
+---@param chat? integer|string
+---@param id integer
+---@param text string
+---@param opts? FlyTextOptions
+function Ctx:edit_message(chat, id, text, opts) end
+
+---Deletes messages. Needs `telegram.history`.
+---@param chat? integer|string
+---@param ids integer|integer[]
+function Ctx:delete_messages(chat, ids) end
+
+---Forwards messages. Needs `telegram.history` for the source and `telegram.send` for the target.
+---@param from_chat? integer|string
+---@param ids integer|integer[]
+---@param to_chat? integer|string
+---@return (integer|nil)[] new_ids
+function Ctx:forward(from_chat, ids, to_chat) end
+
+---Sends a poll. Needs `telegram.send` outside the current chat and `me`.
+---@param chat? integer|string
+---@param question string
+---@param options string[] 2 to 10 options
+---@param opts? {quiz?: boolean, correct?: integer, anonymous?: boolean, multiple?: boolean, solution?: string}
+---@return integer message_id
+function Ctx:send_poll(chat, question, options, opts) end
+
+---Throws a die (or another animated emoji game) and returns the result Telegram chose.
+---@param chat? integer|string
+---@param emoji? string One of the dice emoji; a die by default
+---@return integer? value, integer message_id
+function Ctx:send_dice(chat, emoji) end
 
 ---Sends to Saved Messages.
 ---@param text string
@@ -304,10 +378,13 @@ function Ctx:download_replied_media(name) end
 ---@return string path
 function Ctx:download_url(url, name) end
 
----Sends a file from `data/downloads/`. Needs `telegram.media`.
+---Sends a file from `data/downloads/` or the module folder. Needs `telegram.media`, and
+---`telegram.send` for a chat other than the current one or `me`.
 ---@param path string
 ---@param caption? string
-function Ctx:send_file(path, caption) end
+---@param opts? FlyTextOptions|{chat?: integer|string, as?: "photo"|"document"|"video"|"round"|"voice"|"audio"|"sticker", spoiler?: boolean}
+---@return integer message_id
+function Ctx:send_file(path, caption, opts) end
 
 ---An environment variable. Needs `secrets`.
 ---@param key string
@@ -686,6 +763,17 @@ function ui.query(params) end
 ---@param max integer
 ---@return string
 function ui.clip(text, max) end
+
+---Rows aligned in a monospaced block.
+---@param rows any[][]
+---@param opts? {header?: boolean, align?: ("l"|"r")[]}
+---@return string
+function ui.table(rows, opts) end
+
+---Bars for a list of numbers, such as `▁▅█`.
+---@param values number[]
+---@return string
+function ui.sparkline(values) end
 
 ---JSON helpers; `null` decodes to `nil`.
 json = {}

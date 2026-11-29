@@ -2307,4 +2307,40 @@ return M
         let bar: Function = ui.get("bar").unwrap();
         assert_eq!(bar.call::<String>((0.5, 4)).unwrap(), "▰▰▱▱");
     }
+
+    #[test]
+    fn ui_tables_and_sparklines() {
+        let lua = Lua::new();
+        let ui: Table = lua.load(UI_LIBRARY).eval().unwrap();
+        lua.globals().set("ui", ui).unwrap();
+        let table: String = lua
+            .load(r#"return ui.table({ { "name", "score" }, { "Ann", 12 }, { "Bob", 7 } }, { header = true })"#)
+            .eval()
+            .unwrap();
+        assert_eq!(
+            table,
+            "```\nname  score\n----  -----\nAnn      12\nBob       7\n```"
+        );
+        let spark: String = lua
+            .load(r#"return ui.sparkline({ 1, 5, 9 })"#)
+            .eval()
+            .unwrap();
+        assert_eq!(spark, "▁▅█");
+        let flat: String = lua.load(r#"return ui.sparkline({ 3, 3 })"#).eval().unwrap();
+        assert_eq!(flat, "▄▄");
+        let empty: String = lua.load(r#"return ui.sparkline({})"#).eval().unwrap();
+        assert_eq!(empty, "");
+    }
+
+    #[test]
+    fn enum_variants_get_snake_case_names() {
+        use grammers_client::tl;
+        let pin = tl::enums::MessageAction::PinMessage;
+        assert_eq!(context::variant_name(&pin), "pin_message");
+        let title =
+            tl::enums::MessageAction::ChatEditTitle(tl::types::MessageActionChatEditTitle {
+                title: "x".into(),
+            });
+        assert_eq!(context::variant_name(&title), "chat_edit_title");
+    }
 }

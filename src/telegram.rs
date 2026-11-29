@@ -9,6 +9,88 @@ use crate::runtime::RuntimeState;
 
 const TELEGRAM_TEXT_LIMIT: usize = 3900;
 
+/// How a text is turned into a message.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Parse {
+    #[default]
+    Markdown,
+    Html,
+    Plain,
+}
+
+impl Parse {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "markdown" | "md" => Some(Self::Markdown),
+            "html" => Some(Self::Html),
+            "plain" | "text" | "none" => Some(Self::Plain),
+            _ => None,
+        }
+    }
+}
+
+/// Options of an outgoing message. The default is markdown, split into parts that fit.
+#[derive(Clone, Debug)]
+pub struct TextOptions {
+    pub parse: Parse,
+    /// Splits a long text into several messages; without it Telegram refuses a text that is
+    /// too long.
+    pub split: bool,
+    pub reply_to: Option<i32>,
+    pub silent: bool,
+    pub link_preview: Option<bool>,
+    pub schedule: Option<std::time::SystemTime>,
+    /// The sending account, for premium emoji, when the message alone does not tell.
+    pub sender: Option<i64>,
+}
+
+impl Default for TextOptions {
+    fn default() -> Self {
+        Self {
+            parse: Parse::Markdown,
+            split: true,
+            reply_to: None,
+            silent: false,
+            link_preview: None,
+            schedule: None,
+            sender: None,
+        }
+    }
+}
+
+impl TextOptions {
+    pub fn chunks(&self, text: &str) -> Vec<String> {
+        if self.split {
+            split_text(text)
+        } else {
+            vec![text.to_string()]
+        }
+    }
+
+    /// One message of `text`. Only the first part of a split text replies to `reply_to`.
+    pub fn input(&self, text: &str, sender: Option<i64>, first: bool) -> InputMessage {
+        let sender = self.sender.or(sender);
+        let mut input = match self.parse {
+            Parse::Markdown => formatted_message_from(text, sender),
+            Parse::Html => InputMessage::new().html(text),
+            Parse::Plain => InputMessage::new().text(text),
+        };
+        if first {
+            input = input.reply_to(self.reply_to);
+        }
+        if self.silent {
+            input = input.silent(true);
+        }
+        if let Some(preview) = self.link_preview {
+            input = input.link_preview(preview);
+        }
+        if self.schedule.is_some() {
+            input = input.schedule_date(self.schedule);
+        }
+        input
+    }
+}
+
 pub fn formatted_message_input(markdown: &str) -> InputMessage {
     formatted_message_from(markdown, None)
 }
@@ -142,25 +224,34 @@ pub async fn send_markdown(
 }
 
 pub async fn msg_edit_or_respond(runtime: &RuntimeState, msg: &Message, text: &str) -> Result<()> {
-    let chunks = split_text(text);
+    msg_edit_or_respond_with(runtime, msg, text, &TextOptions::default()).await
+}
+
+pub async fn msg_edit_or_respond_with(
+    runtime: &RuntimeState,
+    msg: &Message,
+    text: &str,
+    options: &TextOptions,
+) -> Result<()> {
+    let chunks = options.chunks(text);
     let Some(first_chunk) = chunks.first() else {
         return Ok(());
     };
     let sender = own_sender(msg);
     runtime.wait_for_telegram_send().await;
-    if let Err(e) = msg.edit(formatted_message_from(first_chunk, sender)).await {
+    if let Err(e) = msg.edit(options.input(first_chunk, sender, false)).await {
         // Editing to the same text is not a failure, and answering again would duplicate it, so I stop.
         if e.to_string().contains("MESSAGE_NOT_MODIFIED") {
             return Ok(());
         }
         runtime.wait_for_telegram_send().await;
-        msg.respond(formatted_message_from(first_chunk, sender))
+        msg.respond(options.input(first_chunk, sender, true))
             .await
             .map_err(|e| anyhow::anyhow!("{e}"))?;
     }
     for chunk in chunks.into_iter().skip(1) {
         runtime.wait_for_telegram_send().await;
-        msg.respond(formatted_message_from(&chunk, sender))
+        msg.respond(options.input(&chunk, sender, false))
             .await
             .map_err(|e| anyhow::anyhow!("{e}"))?;
     }
@@ -185,14 +276,48 @@ pub async fn msg_edit_only(runtime: &RuntimeState, msg: &Message, text: &str) ->
 }
 
 pub async fn msg_respond(runtime: &RuntimeState, msg: &Message, text: &str) -> Result<()> {
+    msg_respond_with(runtime, msg, text, &TextOptions::default())
+        .await
+        .map(|_| ())
+}
+
+/// Sends `text` to the chat of `msg` and returns the id of the last message sent.
+pub async fn msg_respond_with(
+    runtime: &RuntimeState,
+    msg: &Message,
+    text: &str,
+    options: &TextOptions,
+) -> Result<Option<i32>> {
     let sender = own_sender(msg);
-    for chunk in split_text(text) {
+    let mut last = None;
+    for (index, chunk) in options.chunks(text).iter().enumerate() {
         runtime.wait_for_telegram_send().await;
-        msg.respond(formatted_message_from(&chunk, sender))
+        let sent = msg
+            .respond(options.input(chunk, sender, index == 0))
             .await
             .map_err(|e| anyhow::anyhow!("{e}"))?;
+        last = Some(sent.id());
     }
-    Ok(())
+    Ok(last)
+}
+
+/// Sends `text` to `peer` and returns the id of the last message sent.
+pub async fn send_with(
+    client: &Client,
+    runtime: &RuntimeState,
+    peer: PeerRef,
+    text: &str,
+    options: &TextOptions,
+) -> Result<Option<i32>> {
+    let mut last = None;
+    for (index, chunk) in options.chunks(text).iter().enumerate() {
+        runtime.wait_for_telegram_send().await;
+        let sent = client
+            .send_message(peer, options.input(chunk, None, index == 0))
+            .await?;
+        last = Some(sent.id());
+    }
+    Ok(last)
 }
 
 pub async fn delete_messages(

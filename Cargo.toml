@@ -15,7 +15,7 @@ name = "music-worker"
 path = "src/music_worker.rs"
 
 [dependencies]
-grammers-client   = { version = "0.9", features = ["fs", "markdown"] }
+grammers-client   = { version = "0.9", features = ["fs", "markdown", "html"] }
 grammers-session  = "0.9"
 grammers-mtsender = { version = "0.9", features = ["proxy"] }
 

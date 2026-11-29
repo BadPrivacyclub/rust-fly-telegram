@@ -20,6 +20,8 @@ use crate::runtime::RuntimeState;
 use crate::telegram;
 
 use super::manifest::ModuleManifest;
+mod ext;
+
 use super::quota::{self, Action};
 use super::scope::Scope;
 use super::{http, installer, Account, Loader};
@@ -404,6 +406,28 @@ pub fn message_table(
     table.set("is_command", is_command)?;
     table.set("date", msg.date().timestamp())?;
     table.set("has_media", msg.media().is_some())?;
+    if let Some(media) = msg.media() {
+        table.set("media_type", media_type(&media))?;
+    }
+    table.set("entities", entities_table(lua, msg)?)?;
+    if let Some(tl::enums::MessageFwdHeader::Header(header)) = msg.forward_header() {
+        let forward = lua.create_table()?;
+        if let Some(from) = &header.from_id {
+            forward.set("sender_id", super::events::peer_chat_id(from))?;
+        }
+        if let Some(name) = &header.from_name {
+            forward.set("name", name.as_str())?;
+        }
+        forward.set("date", header.date)?;
+        table.set("forward_from", forward)?;
+    }
+    if let Some(tl::enums::MessageReplyHeader::Header(header)) = msg.reply_header() {
+        if header.forum_topic {
+            if let Some(thread) = header.reply_to_top_id.or(header.reply_to_msg_id) {
+                table.set("thread_id", thread)?;
+            }
+        }
+    }
     table.set(
         "custom_emoji",
         custom_emoji_table(lua, msg.text(), msg.fmt_entities())?,
@@ -451,46 +475,175 @@ pub fn message_table(
             _ => ("other", Vec::new()),
         };
         table.set("action", name)?;
+        table.set("action_type", variant_name(action))?;
         table.set("action_users", users)?;
     }
     Ok(table)
 }
 
+/// `snake_case` name of an enum variant from its `Debug` form, such as `chat_edit_title`.
+pub(crate) fn variant_name<T: std::fmt::Debug>(value: &T) -> String {
+    let debug = format!("{value:?}");
+    let name = debug.split(['(', ' ', '{']).next().unwrap_or_default();
+    let mut out = String::with_capacity(name.len() + 4);
+    for (index, ch) in name.chars().enumerate() {
+        if ch.is_ascii_uppercase() {
+            if index > 0 {
+                out.push('_');
+            }
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn media_type(media: &Media) -> &'static str {
+    match media {
+        Media::Photo(_) => "photo",
+        Media::Sticker(_) => "sticker",
+        Media::Contact(_) => "contact",
+        Media::Poll(_) => "poll",
+        Media::Geo(_) | Media::GeoLive(_) => "location",
+        Media::Dice(_) => "dice",
+        Media::Venue(_) => "venue",
+        Media::WebPage(_) => "webpage",
+        Media::Document(document) => document_kind(&document.raw),
+        _ => "other",
+    }
+}
+
+fn document_kind(raw: &tl::types::MessageMediaDocument) -> &'static str {
+    let Some(tl::enums::Document::Document(document)) = &raw.document else {
+        return "document";
+    };
+    let mut kind = "document";
+    for attribute in &document.attributes {
+        match attribute {
+            tl::enums::DocumentAttribute::Audio(audio) => {
+                kind = if audio.voice { "voice" } else { "audio" };
+            }
+            tl::enums::DocumentAttribute::Video(video) => {
+                if kind == "document" {
+                    kind = if video.round_message {
+                        "round"
+                    } else {
+                        "video"
+                    };
+                }
+            }
+            tl::enums::DocumentAttribute::Animated => kind = "gif",
+            tl::enums::DocumentAttribute::Sticker(_) => kind = "sticker",
+            _ => {}
+        }
+    }
+    kind
+}
+
+/// Links, mentions, hashtags, and formatting of a message, with the text they cover.
+fn entities_table(lua: &mlua::Lua, msg: &Message) -> mlua::Result<mlua::Table> {
+    use tl::enums::MessageEntity as E;
+    let list = lua.create_table()?;
+    let Some(entities) = msg.fmt_entities() else {
+        return Ok(list);
+    };
+    let utf16 = msg.text().encode_utf16().collect::<Vec<u16>>();
+    for (index, entity) in entities.iter().enumerate() {
+        let (offset, length) = match entity {
+            E::Unknown(e) => (e.offset, e.length),
+            E::Mention(e) => (e.offset, e.length),
+            E::Hashtag(e) => (e.offset, e.length),
+            E::BotCommand(e) => (e.offset, e.length),
+            E::Url(e) => (e.offset, e.length),
+            E::Email(e) => (e.offset, e.length),
+            E::Bold(e) => (e.offset, e.length),
+            E::Italic(e) => (e.offset, e.length),
+            E::Code(e) => (e.offset, e.length),
+            E::Pre(e) => (e.offset, e.length),
+            E::TextUrl(e) => (e.offset, e.length),
+            E::MentionName(e) => (e.offset, e.length),
+            E::InputMessageEntityMentionName(e) => (e.offset, e.length),
+            E::Phone(e) => (e.offset, e.length),
+            E::Cashtag(e) => (e.offset, e.length),
+            E::Underline(e) => (e.offset, e.length),
+            E::Strike(e) => (e.offset, e.length),
+            E::BankCard(e) => (e.offset, e.length),
+            E::Spoiler(e) => (e.offset, e.length),
+            E::CustomEmoji(e) => (e.offset, e.length),
+            E::Blockquote(e) => (e.offset, e.length),
+            #[allow(unreachable_patterns)]
+            _ => continue,
+        };
+        let item = lua.create_table()?;
+        let kind = variant_name(entity);
+        item.set("type", kind.as_str())?;
+        item.set("offset", offset)?;
+        item.set("length", length)?;
+        let start = (offset.max(0) as usize).min(utf16.len());
+        let end = (start + length.max(0) as usize).min(utf16.len());
+        item.set("text", String::from_utf16_lossy(&utf16[start..end]))?;
+        match entity {
+            E::TextUrl(e) => item.set("url", e.url.as_str())?,
+            E::MentionName(e) => item.set("user_id", e.user_id)?,
+            E::Pre(e) => item.set("language", e.language.as_str())?,
+            E::CustomEmoji(e) => item.set("emoji_id", e.document_id.to_string())?,
+            _ => {}
+        }
+        list.set(index + 1, item)?;
+    }
+    Ok(list)
+}
+
 impl UserData for Ctx {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
-        methods.add_async_method("reply", |_, ctx, text: String| async move {
-            ctx.throttle(Action::Message)?;
-            if let Some(msg) = ctx.current_message().await {
-                telegram::msg_respond(&ctx.runtime, &msg, &text)
-                    .await
-                    .map_err(rt)?;
-            }
-            Ok(())
-        });
+        ext::add_methods(methods);
 
-        methods.add_async_method("answer", |_, ctx, text: String| async move {
-            ctx.throttle(Action::Message)?;
-            if let Some(msg) = ctx.current_message().await {
-                for chunk in telegram::split_text(&text) {
-                    ctx.runtime.wait_for_telegram_send().await;
-                    let sender = ctx.own_user_id.map(|id| id.bot_api_dialog_id());
-                    msg.reply(telegram::formatted_message_from(&chunk, sender))
+        // `reply`, `answer`, and `edit` take `{ parse, split, silent, link_preview }` and return
+        // the id of the last message sent, so a module can edit it later.
+        methods.add_async_method(
+            "reply",
+            |_, ctx, (text, opts): (String, Option<mlua::Table>)| async move {
+                ctx.throttle(Action::Message)?;
+                let options = ext::text_options(opts.as_ref())?;
+                match ctx.current_message().await {
+                    Some(msg) => telegram::msg_respond_with(&ctx.runtime, &msg, &text, &options)
+                        .await
+                        .map_err(rt),
+                    None => Ok(None),
+                }
+            },
+        );
+
+        methods.add_async_method(
+            "answer",
+            |_, ctx, (text, opts): (String, Option<mlua::Table>)| async move {
+                ctx.throttle(Action::Message)?;
+                let mut options = ext::text_options(opts.as_ref())?;
+                let Some(msg) = ctx.current_message().await else {
+                    return Ok(None);
+                };
+                options.reply_to = Some(msg.id());
+                options.sender = ctx.own_user_id.map(|id| id.bot_api_dialog_id());
+                telegram::msg_respond_with(&ctx.runtime, &msg, &text, &options)
+                    .await
+                    .map_err(rt)
+            },
+        );
+
+        methods.add_async_method(
+            "edit",
+            |_, ctx, (text, opts): (String, Option<mlua::Table>)| async move {
+                ctx.throttle(Action::Message)?;
+                let options = ext::text_options(opts.as_ref())?;
+                if let Some(msg) = ctx.current_message().await {
+                    telegram::msg_edit_or_respond_with(&ctx.runtime, &msg, &text, &options)
                         .await
                         .map_err(rt)?;
                 }
-            }
-            Ok(())
-        });
-
-        methods.add_async_method("edit", |_, ctx, text: String| async move {
-            ctx.throttle(Action::Message)?;
-            if let Some(msg) = ctx.current_message().await {
-                telegram::msg_edit_or_respond(&ctx.runtime, &msg, &text)
-                    .await
-                    .map_err(rt)?;
-            }
-            Ok(())
-        });
+                Ok(())
+            },
+        );
 
         methods.add_async_method("delete", |_, ctx, ()| async move {
             if let Some(msg) = ctx.current_message().await {
@@ -555,47 +708,6 @@ impl UserData for Ctx {
                 };
                 let at = SystemTime::now() + Duration::from_secs(seconds);
                 telegram::send_scheduled(&ctx.client, &ctx.runtime, peer, &text, at)
-                    .await
-                    .map_err(rt)
-            },
-        );
-
-        // A message to any chat this account can reach: `me`, `@username`, or a chat id.
-        methods.add_async_method(
-            "send",
-            |_, ctx, (chat, text): (mlua::Value, String)| async move {
-                ctx.throttle(Action::Message)?;
-                let spec = match chat {
-                    mlua::Value::Integer(id) => id.to_string(),
-                    mlua::Value::Number(id) => (id as i64).to_string(),
-                    mlua::Value::String(name) => name.to_str()?.to_string(),
-                    _ => {
-                        return Err(mlua::Error::runtime(
-                            "send needs a chat id, @username, or \"me\"",
-                        ))
-                    }
-                };
-                let spec = spec.trim().to_string();
-                let peer = if spec.eq_ignore_ascii_case("me") || spec.eq_ignore_ascii_case("saved")
-                {
-                    telegram::saved_messages()
-                } else {
-                    let services = &ctx.loader.services;
-                    let handle = services
-                        .accounts
-                        .by_session(&ctx.session_file)
-                        .await
-                        .ok_or_else(|| mlua::Error::runtime("this account is not connected"))?;
-                    let peer = services
-                        .automations
-                        .resolve_chat(&handle, &spec)
-                        .await
-                        .map_err(rt)?;
-                    ctx.require("telegram.send", None, Some(peer.id.bot_api_dialog_id()))
-                        .await?;
-                    peer
-                };
-                telegram::send_markdown(&ctx.client, &ctx.runtime, peer, &text)
                     .await
                     .map_err(rt)
             },
@@ -1479,18 +1591,6 @@ impl UserData for Ctx {
             },
         );
 
-        methods.add_async_method(
-            "send_file",
-            |_, ctx, (path, caption): (String, Option<String>)| async move {
-                ctx.throttle(Action::Message)?;
-                ctx.require_permission("telegram.media").await?;
-                ctx.check_file(&path)?;
-                send_file(ctx.clone(), path, caption.unwrap_or_default())
-                    .await
-                    .map_err(rt)
-            },
-        );
-
         methods.add_async_method("run_term", |_, ctx, command: String| async move {
             ctx.require_permission("shell").await?;
             run_shell_command(ctx.clone(), command).await.map_err(rt)
@@ -1763,24 +1863,7 @@ async fn download_url_to_file(
     Ok(path.to_string_lossy().to_string())
 }
 
-async fn send_file(ctx: Ctx, path: String, caption: String) -> anyhow::Result<()> {
-    let msg = {
-        let guard = ctx.message.lock().await;
-        guard.as_ref().cloned()
-    };
-    let Some(msg) = msg else {
-        return Ok(());
-    };
-    let path = safe_data_path(&path)?;
-    let uploaded = ctx.client.upload_file(&path).await?;
-    ctx.runtime.wait_for_telegram_send().await;
-    msg.respond(InputMessage::new().text(caption).file(uploaded))
-        .await
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
-    Ok(())
-}
-
-fn safe_data_path(path: &str) -> anyhow::Result<PathBuf> {
+pub(super) fn safe_data_path(path: &str) -> anyhow::Result<PathBuf> {
     let path = Path::new(path);
     if path.is_absolute()
         || path
