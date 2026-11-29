@@ -40,6 +40,16 @@
 ---@field language? string For `pre`
 ---@field emoji_id? string For `custom_emoji`
 
+---@class FlyPeer
+---@field id integer
+---@field type "user"|"bot"|"group"|"supergroup"|"channel"
+---@field name? string
+---@field username? string
+---@field is_bot? boolean
+---@field is_premium? boolean
+---@field role? "creator"|"admin"|"member"|"banned"|"left" In `chat_members`
+---@field unread? integer In `dialogs`
+
 ---@class FlyTextOptions
 ---@field parse? "markdown"|"html"|"plain" Markdown by default
 ---@field split? boolean Split a long text into several messages; true by default
@@ -143,6 +153,67 @@ function Ctx:answer(text, opts) end
 ---@param text string
 ---@param opts? FlyTextOptions
 function Ctx:edit(text, opts) end
+
+---Messages of a chat, newest first. Needs `telegram.history`. At most 200 per call; reads
+---count against a quota.
+---@param chat? integer|string
+---@param opts? {limit?: integer, offset_id?: integer, from?: integer, search?: string}
+---@return FlyMessage[]
+function Ctx:history(chat, opts) end
+
+---Messages by id. Needs `telegram.history`.
+---@param chat? integer|string
+---@param ids integer[]
+---@return FlyMessage[]
+function Ctx:get_messages(chat, ids) end
+
+---Searches all chats of the account. Needs `telegram.history`; a chat scope filters the results.
+---@param query string
+---@param limit? integer
+---@return FlyMessage[]
+function Ctx:search_global(query, limit) end
+
+---Details of a user, group, or channel.
+---@param chat integer|string `"@username"`, a chat id, `"me"`, or `"here"`
+---@return FlyPeer
+function Ctx:resolve(chat) end
+
+---Members of a group or channel. Needs `telegram.history`.
+---@param chat? integer|string
+---@param opts? {limit?: integer, filter?: "recent"|"admins"|"bots"|"search", query?: string}
+---@return FlyPeer[]
+function Ctx:chat_members(chat, opts) end
+
+---Chats of the account. Needs `telegram.history`; a chat scope filters the list.
+---@param opts? {limit?: integer, filter?: "all"|"unread"|"users"|"groups"|"channels"}
+---@return FlyPeer[]
+function Ctx:dialogs(opts) end
+
+---Marks a chat as read. Needs `telegram.history`.
+---@param chat? integer|string
+function Ctx:mark_read(chat) end
+
+---Bans a user from a group; `seconds` of 0 or nil is for good. Needs `telegram.moderate`.
+---@param chat? integer|string
+---@param user? integer|string `"reply"` or nil for the sender of the replied message, `"@username"`, or an id
+---@param seconds? integer
+function Ctx:ban(chat, user, seconds) end
+
+---Stops a user from writing. Needs `telegram.moderate`.
+---@param chat? integer|string
+---@param user? integer|string
+---@param seconds? integer
+function Ctx:mute(chat, user, seconds) end
+
+---Lifts a ban or a mute. Needs `telegram.moderate`.
+---@param chat? integer|string
+---@param user? integer|string
+function Ctx:unrestrict(chat, user) end
+
+---Removes a user from a group; they can join again. Needs `telegram.moderate`.
+---@param chat? integer|string
+---@param user? integer|string
+function Ctx:kick(chat, user) end
 
 ---Picks the text for the current language: the language itself, then English, then any.
 ---@param texts table<string, any> Such as `{ en = "Done", ru = "Готово" }`

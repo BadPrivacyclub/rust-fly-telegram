@@ -21,6 +21,7 @@ use crate::telegram;
 
 use super::manifest::ModuleManifest;
 mod ext;
+mod read;
 
 use super::quota::{self, Action};
 use super::scope::Scope;
@@ -383,7 +384,7 @@ fn custom_emoji_table(
 /// I build the Lua view of a message for `ctx:message()` and `on_message` handlers.
 pub fn message_table(
     lua: &mlua::Lua,
-    msg: &Message,
+    msg: &grammers_client::message::Message,
     own_user_id: Option<PeerId>,
     is_command: bool,
 ) -> mlua::Result<mlua::Table> {
@@ -542,7 +543,10 @@ fn document_kind(raw: &tl::types::MessageMediaDocument) -> &'static str {
 }
 
 /// Links, mentions, hashtags, and formatting of a message, with the text they cover.
-fn entities_table(lua: &mlua::Lua, msg: &Message) -> mlua::Result<mlua::Table> {
+fn entities_table(
+    lua: &mlua::Lua,
+    msg: &grammers_client::message::Message,
+) -> mlua::Result<mlua::Table> {
     use tl::enums::MessageEntity as E;
     let list = lua.create_table()?;
     let Some(entities) = msg.fmt_entities() else {
@@ -598,6 +602,7 @@ fn entities_table(lua: &mlua::Lua, msg: &Message) -> mlua::Result<mlua::Table> {
 impl UserData for Ctx {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
         ext::add_methods(methods);
+        read::add_methods(methods);
 
         // `reply`, `answer`, and `edit` take `{ parse, split, silent, link_preview }` and return
         // the id of the last message sent, so a module can edit it later.

@@ -20,6 +20,7 @@ pub mod installer;
 pub mod manifest;
 pub mod meta;
 pub mod metrics;
+pub mod peers;
 pub mod quota;
 pub mod requests;
 pub mod schedule;
@@ -170,6 +171,7 @@ pub struct Loader {
     pub(crate) usage: quota::UsageLog,
     pub(crate) requests: requests::Requests,
     pub(crate) metrics: metrics::Metrics,
+    pub(crate) peers: peers::PeerCache,
 }
 
 impl Loader {
@@ -191,6 +193,7 @@ impl Loader {
             usage: quota::UsageLog::default(),
             requests: requests::Requests::default(),
             metrics: metrics::Metrics::default(),
+            peers: peers::PeerCache::default(),
         };
         loader.refresh_premium().await?;
         Ok(loader)
@@ -1022,6 +1025,13 @@ impl Loader {
 
     /// Delivers a message to every enabled module that defines `on_message`.
     pub async fn dispatch_message_event(self: &Arc<Self>, account: Account, msg: Message) {
+        if let Some(sender) = msg.sender() {
+            if matches!(sender, grammers_client::peer::Peer::User(_)) {
+                if let Some(peer) = sender.to_ref().await {
+                    self.peers.remember(&account.session_file, peer);
+                }
+            }
+        }
         let prefixes = core_settings::prefixes(&self.services.db).await;
         let is_command = core_settings::parse_command(msg.text(), &prefixes).is_some();
         let own_id = account.own_user_id.get().copied();

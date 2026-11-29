@@ -16,6 +16,8 @@ pub enum Action {
     Message,
     /// HTTP requests and downloads.
     Network,
+    /// Messages, members, and dialogs read from Telegram, counted one by one.
+    History,
 }
 
 impl Action {
@@ -24,6 +26,7 @@ impl Action {
         match self {
             Self::Message => (20.0, Duration::from_secs(3)),
             Self::Network => (60.0, Duration::from_secs(1)),
+            Self::History => (2000.0, Duration::from_millis(50)),
         }
     }
 
@@ -31,6 +34,7 @@ impl Action {
         match self {
             Self::Message => "sends messages",
             Self::Network => "makes HTTP requests",
+            Self::History => "reads from Telegram",
         }
     }
 }
@@ -51,7 +55,22 @@ impl RateLimiter {
         self.take_at(module, action, Instant::now())
     }
 
+    /// Takes `count` tokens at once, such as one per message read.
+    pub fn take_many(&self, module: &str, action: Action, count: f64) -> Result<(), String> {
+        self.take_n_at(module, action, count, Instant::now())
+    }
+
     fn take_at(&self, module: &str, action: Action, now: Instant) -> Result<(), String> {
+        self.take_n_at(module, action, 1.0, now)
+    }
+
+    fn take_n_at(
+        &self,
+        module: &str,
+        action: Action,
+        count: f64,
+        now: Instant,
+    ) -> Result<(), String> {
         let (burst, refill) = action.rate();
         let mut buckets = self.buckets.lock().unwrap_or_else(|e| e.into_inner());
         let bucket = buckets
@@ -64,13 +83,13 @@ impl RateLimiter {
             now.saturating_duration_since(bucket.updated).as_secs_f64() / refill.as_secs_f64();
         bucket.tokens = (bucket.tokens + earned).min(burst);
         bucket.updated = now;
-        if bucket.tokens < 1.0 {
+        if bucket.tokens < count.min(burst) {
             return Err(format!(
                 "module '{module}' {} too often, try again later",
                 action.describe()
             ));
         }
-        bucket.tokens -= 1.0;
+        bucket.tokens -= count.min(burst);
         Ok(())
     }
 }
@@ -92,6 +111,25 @@ mod tests {
         let later = start + Duration::from_secs(3);
         assert!(limiter.take_at("m", Action::Message, later).is_ok());
         assert!(limiter.take_at("m", Action::Message, later).is_err());
+    }
+
+    #[test]
+    fn reads_are_counted_by_the_message() {
+        let limiter = RateLimiter::default();
+        let start = Instant::now();
+        assert!(limiter
+            .take_n_at("m", Action::History, 1500.0, start)
+            .is_ok());
+        assert!(limiter
+            .take_n_at("m", Action::History, 600.0, start)
+            .is_err());
+        assert!(limiter
+            .take_n_at("m", Action::History, 500.0, start)
+            .is_ok());
+        let later = start + Duration::from_secs(5);
+        assert!(limiter
+            .take_n_at("m", Action::History, 100.0, later)
+            .is_ok());
     }
 }
 
