@@ -27,9 +27,10 @@ panel. One executable, no runtime dependencies.
 - **Module platform**: every third-party module runs in a Lua sandbox of its own with time,
   memory, and rate limits. A module that needs a permission asks in the inbox, and a
   permission can be limited to chats, hosts, or accounts. Modules react to new, edited, and
-  deleted messages, joins, and reactions, run on a schedule, and show their CPU time,
-  memory, and errors in the panel. `fly-telegram types` gives editors completion for the
-  whole API.
+  deleted messages, joins, reactions, polls, and presence, read history, send polls and
+  files, moderate groups, call each other, run on a schedule or a timer, and show their
+  CPU time, memory, and errors in the panel. `fly-telegram types` gives editors completion
+  for the whole API.
 - **Encrypted backups in Telegram**: on a schedule, encrypted with a password of their own,
   kept in a private channel of your account, and restored from the panel.
 - **Download and run**: unpack the archive and double-click; the setup wizard opens in

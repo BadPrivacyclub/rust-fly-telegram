@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.3.1
+
+Much more for modules: reading history, richer sending, polls, moderation, new events,
+buttons in the inbox, calls between modules, an event bus, timers, and cron schedules.
+
+### New
+
+- **History and lookups**: `ctx:history` (with offset, sender, and text filters),
+  `get_messages`, `search_global`, `resolve`, `chat_members`, `dialogs`, and `mark_read`,
+  behind `telegram.history` and its chat scope. Reads count against a quota by the message.
+- **Richer sending**: `send`, `reply`, `answer`, and `edit` take `{ parse, split, reply_to,
+  silent, link_preview, schedule }` and return the message id. New `edit_message`,
+  `delete_messages`, `forward`, `send_poll` (quizzes too), `send_dice` with the value Telegram
+  chose, and `typing`; `send_file` takes a chat, a kind (photo, video, round, voice, audio,
+  sticker, document), and spoiler. Writing outside the current chat needs `telegram.send`.
+- **Moderation**: `ban`, `mute`, `unrestrict`, and `kick` behind the new `telegram.moderate`
+  permission, with users named by reply, `@username`, or an id seen before.
+- **Events**: `on_poll`, `on_profile`, `on_read`, `on_story`, and `on_chat_action`, plus
+  `on_status` and `on_typing` behind the new `telegram.presence` permission. Message tables
+  carry `media_type`, `entities`, `forward_from`, `thread_id`, and `action_type`.
+- **Buttons in the inbox**: `ctx:notify(text, { buttons = ... })` and `M.on_callback`.
+- **Platform**: `M.exports` with `ctx:call` behind `module.call:<name>`, an event bus with
+  `ctx:emit` and `M.on_event`, `ctx:after` timers that survive a restart, cron expressions and
+  days in `M.at`, atomic `ctx:db_incr`, `db_set` with a `ttl`, and files in
+  `data/modules/<module>/`.
+- **Helpers**: `ui.table`, `ui.sparkline`, and `ctx:i18n`. `fly.d.lua` describes all of it.
+
 ## 0.3.0
 
 The control bot is gone: notifications and questions now arrive in the panel inbox. Modules

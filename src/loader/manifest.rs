@@ -342,8 +342,29 @@ pub fn audit_source(source: &str) -> Vec<String> {
     );
     push_capability(
         &mut capabilities,
-        lower.contains("ctx:send("),
+        lower.contains("ctx:send(")
+            || lower.contains("ctx:send_poll(")
+            || lower.contains("ctx:send_dice(")
+            || lower.contains("ctx:edit_message("),
         "telegram.send",
+    );
+    push_capability(
+        &mut capabilities,
+        lower.contains("ctx:history(")
+            || lower.contains("ctx:search_global(")
+            || lower.contains("ctx:chat_members(")
+            || lower.contains("ctx:dialogs("),
+        "telegram.history",
+    );
+    push_capability(
+        &mut capabilities,
+        lower.contains("ctx:ban(") || lower.contains("ctx:mute(") || lower.contains("ctx:kick("),
+        "telegram.moderate",
+    );
+    push_capability(
+        &mut capabilities,
+        lower.contains("m.on_status") || lower.contains("m.on_typing"),
+        "telegram.presence",
     );
     push_capability(
         &mut capabilities,

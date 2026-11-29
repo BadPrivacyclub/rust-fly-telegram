@@ -11,6 +11,7 @@ directory. They load at startup and **reload automatically** when you save the f
 - [Events: `M.on_message`](#events-mon_message)
 - [More events and schedules](#more-events-and-schedules)
 - [The `ctx` API](#the-ctx-api)
+- [History, sending, moderation, and the platform](#history-sending-moderation-and-the-platform)
 - [The `ui` library](#the-ui-library)
 - [The `json` library](#the-json-library)
 - [Permissions and the sandbox](#permissions-and-the-sandbox)
@@ -239,16 +240,30 @@ Sandboxed modules receive events only with the `telegram.read` permission.
 | `M.on_delete(ctx, ev)` | `{ chat_id, ids, messages }` | Messages were deleted. `chat_id` is known for channels and supergroups only. `messages` (id, chat_id, sender_id, text) holds what anti-delete kept, and only with `telegram.deleted` |
 | `M.on_join(ctx, ev)`, `M.on_leave(ctx, ev)` | `{ chat_id, user_ids, by_link }` | Members joined or left a group |
 | `M.on_reaction(ctx, ev)` | `{ chat_id, message_id, reactions = { { emoji, count } } }` | Reactions on a message changed |
+| `M.on_poll(ctx, ev)` | `{ kind = "results" or "vote", poll_id, ... }` | Poll results changed, or someone voted in a public poll |
+| `M.on_profile(ctx, ev)` | `{ user_id, field, old, new, changes }` | A user changed their name or username |
+| `M.on_read(ctx, ev)` | `{ chat_id, max_id }` | The other side read your messages up to `max_id` |
+| `M.on_story(ctx, ev)` | `{ chat_id, story_id, deleted }` | A story was posted or deleted |
+| `M.on_chat_action(ctx, ev)` | `{ chat_id, message_id, action_type, actor_id, ... }` | A service message other than a join or leave: a pin, a new title, a call |
+| `M.on_status(ctx, ev)` | `{ user_id, status, online, last_seen }` | A user went online or offline; needs `telegram.presence` |
+| `M.on_typing(ctx, ev)` | `{ chat_id, user_id, action }` | Someone types or records; needs `telegram.presence`, at most every 5 seconds per chat and person |
+| `M.on_callback(ctx, data, ev)` | the data of the button, `{ event_id, label }` | A button of `ctx:notify` was pressed in the inbox |
+| `M.on_event[name](ctx, data, ev)` | the emitted data, `{ name, from }` | Another module called `ctx:emit(name, data)` |
 | `M.on_load()`, `M.on_unload()` | nothing | The module was loaded, or is being unloaded or replaced |
 
-Every event needs `telegram.read` in a sandboxed module and follows its chat and account
-scopes. Each handler runs in its own task with the usual time limit.
+Message events need `telegram.read` in a sandboxed module, presence events
+`telegram.presence`, and both follow the chat and account scopes. Each handler runs in its
+own task with the usual time limit.
 
 Scheduled handlers run once per connected account, with a `ctx` that has no message:
 
 ```lua
 M.every = { ["10m"] = "tick", ["2h"] = "sync" }   -- s, m, h, d; at least 1m
-M.at = { ["09:00"] = "morning" }                    -- local time, once a day
+M.at = {
+    ["09:00"] = "morning",                          -- local time, every day
+    ["mon-fri 18:30"] = "evening",                  -- days with a time
+    ["*/15 9-17 * * 1-5"] = "office",               -- a cron expression
+}
 
 function M.morning(ctx)
     ctx:send("me", "Good morning")
@@ -418,6 +433,79 @@ the same ones the panel editor shows.
 
 ---
 
+## History, sending, moderation, and the platform
+
+`fly.d.lua` (see [Debugging and testing](#debugging-and-testing)) lists every argument and
+field; this section shows what each part is for. A `chat` argument is `nil` or `"here"` for
+the current chat, `"me"` for Saved Messages, `"@username"`, or a chat id.
+
+### Messages
+
+```lua
+local id = ctx:send(chat, "Leaderboard", { parse = "html", silent = true })  -- returns the id
+ctx:edit_message(chat, id, ui.table(rows, { header = true }))               -- update it later
+ctx:send_poll(chat, "2 + 2?", { "3", "4", "5" }, { quiz = true, correct = 2 })
+local value = ctx:send_dice(chat, "\u{1F3B2}")       -- the value Telegram chose
+ctx:send_file(path, "caption", { chat = chat, as = "voice" })
+ctx:forward("here", { 10, 11 }, "me")
+ctx:typing(chat, "typing")
+```
+
+`reply`, `answer`, `edit`, and `send` take `{ parse = "markdown"|"html"|"plain", split,
+reply_to, silent, link_preview, schedule }`. Message tables carry `media_type`, `entities`
+(with the text each one covers), `forward_from`, `thread_id`, and `action_type`.
+`ctx:i18n({ en = "Done", ru = "Готово" })` picks the text for the current language.
+
+| Method | Permission |
+|---|---|
+| `send`, `edit_message`, `send_poll`, `send_dice`, `typing`, `send_file` to another chat | `telegram.send`, except the current chat and `me` |
+| `history`, `get_messages`, `search_global`, `chat_members`, `dialogs`, `mark_read`, `delete_messages`, `forward` (source) | `telegram.history` |
+| `ban`, `mute`, `unrestrict`, `kick` | `telegram.moderate` |
+| `resolve` | none |
+
+`history` returns up to 200 messages per call (`{ limit, offset_id, from, search }`), and
+reads count against a quota of 2000 messages in a burst, then 20 per second.
+
+### Calls between modules and the event bus
+
+```lua
+-- ai.lua
+M.exports = { summarize = "summarize_export" }
+function M.summarize_export(ctx, text) return "..." end
+
+-- digest.lua, with the permission module.call:ai
+local summary = ctx:call("ai", "summarize", text)
+
+-- one module tells the others
+ctx:emit("price.alert", { symbol = "BTC", price = 100000 })
+M.on_event = { ["price.alert"] = "on_price" }
+```
+
+The called module runs with its own permissions and settings. Values cross as JSON, and
+calls nest at most four levels.
+
+### Timers, counters, and files
+
+```lua
+local id = ctx:after(3600, "remind", { chat = msg.chat_id })  -- survives a restart
+ctx:cancel_timer(id)
+ctx:db_incr("messages." .. msg.sender_id)                      -- no lost increments
+ctx:db_set("cache.rate", rate, { ttl = 600 })                  -- gone after 10 minutes
+local path = ctx:file_write("chart.png", bytes)                -- data/modules/<module>/
+ctx:send_file(path)
+```
+
+### Buttons in the inbox
+
+```lua
+ctx:notify("BTC fell below 90k", { buttons = { { "Remind in an hour", "remind" }, { "Ignore", "ignore" } } })
+function M.on_callback(ctx, data, ev)
+    if data == "remind" then ctx:after(3600, "check") end
+end
+```
+
+---
+
 ## The `ui` library
 
 A global `ui` table gives every module the same look. Each function returns a string;
@@ -501,6 +589,9 @@ Every other module runs **sandboxed**:
 | `telegram.media` | Downloading and uploading files |
 | `telegram.send` | `ctx:send` to chats other than Saved Messages |
 | `telegram.deleted` | The text of deleted messages in `on_delete` |
+| `telegram.moderate` | `ban`, `mute`, `unrestrict`, `kick` |
+| `telegram.presence` | `on_status` and `on_typing` |
+| `module.call:<name>` | `ctx:call` to module `<name>` |
 | `secrets` | Environment variables |
 | `shell` | Running programs ⚠️ |
 | `modules.install` | Installing other modules ⚠️ |
