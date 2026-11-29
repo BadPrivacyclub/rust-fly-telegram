@@ -120,6 +120,32 @@ async fn run_action(
             notifier.resolve(action, &label);
             Ok(label)
         }
+        "stalk.watch" | "stalk.white" => {
+            let user = subject.parse::<i64>()?;
+            let (list, outcome) = if kind == "stalk.watch" {
+                (
+                    "watchlist",
+                    if lang == Lang::Ru {
+                        "Под наблюдением"
+                    } else {
+                        "Watched"
+                    },
+                )
+            } else {
+                (
+                    "whitelist",
+                    if lang == Lang::Ru {
+                        "В белом списке"
+                    } else {
+                        "Whitelisted"
+                    },
+                )
+            };
+            crate::antistalk::set_list(state.db(), list, user, true).await?;
+            notifier.resolve(&format!("stalk.watch:{user}"), outcome);
+            notifier.resolve(&format!("stalk.white:{user}"), outcome);
+            Ok(outcome.to_string())
+        }
         "perm.once" | "perm.scope" | "perm.always" | "perm.deny" => {
             let loader = state
                 .loader

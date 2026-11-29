@@ -334,6 +334,17 @@ fn spawn_message_handlers(loader: Arc<Loader>, account: LoaderAccount, msg: Mess
         let events_msg = msg.clone();
         tokio::spawn(async move {
             if events_msg.action().is_some() {
+                if let Some(joined) =
+                    crate::loader::events::membership(&events_msg).filter(|m| m.joined)
+                {
+                    crate::antistalk::on_join(
+                        &events_loader.services,
+                        &events_account.session_file,
+                        events_msg.peer_id().bot_api_dialog_id(),
+                        &joined.user_ids,
+                    )
+                    .await;
+                }
                 events_loader
                     .dispatch_membership(events_account.clone(), events_msg.clone())
                     .await;

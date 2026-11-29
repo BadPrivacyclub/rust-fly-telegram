@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.3
+
+### New
+
+- **Anti-stalk** (panel tab): scans the members of the groups of chosen accounts and scores
+  people by shared groups weighted by group size, by joining groups soon after one of your
+  accounts, and by how many of your accounts they see. Reports list suspects with reasons,
+  follows, links between your accounts, and groups; a person card shows shared groups with
+  both join dates and earlier names. Watch, whitelist, block, and ban where you are an admin;
+  the inbox reports new suspects and watched people joining your groups. Scheduled scans,
+  CSV export, and an index sealed with the storage key that holds no messages.
+
 ## 0.3.2
 
 Modules can add their own pages and Overview widgets to the web panel.

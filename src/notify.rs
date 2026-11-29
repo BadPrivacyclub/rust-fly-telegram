@@ -39,6 +39,8 @@ pub enum Topic {
     Jobs,
     /// Permission requests of sandboxed modules.
     Permissions,
+    /// People Anti-stalk finds following the accounts.
+    AntiStalk,
 }
 
 impl Topic {
@@ -51,6 +53,7 @@ impl Topic {
             Topic::Module => (key::NOTIFY_MODULES, true),
             Topic::Jobs => (key::NOTIFY_JOBS, true),
             Topic::Permissions => (key::NOTIFY_PERMISSIONS, true),
+            Topic::AntiStalk => (key::NOTIFY_ANTISTALK, true),
         }
     }
 }

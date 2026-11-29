@@ -143,7 +143,7 @@ fn defuse_mention_links(markdown: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// A compact form in which I store a peer reference: Bot API dialog ID plus access hash.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StoredPeer {
     pub id: i64,
     #[serde(default)]

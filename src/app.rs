@@ -22,6 +22,7 @@ pub struct Services {
     pub jobs: Arc<JobManager>,
     pub automations: Arc<crate::automations::Engine>,
     pub recovery: Arc<crate::recovery::Recovery>,
+    pub antistalk: Arc<crate::antistalk::AntiStalk>,
 }
 
 impl Services {
@@ -82,5 +83,6 @@ pub async fn test_services() -> Arc<Services> {
         jobs: JobManager::new(),
         automations: crate::automations::Engine::new(),
         recovery: crate::recovery::Recovery::new(),
+        antistalk: crate::antistalk::AntiStalk::new(),
     })
 }

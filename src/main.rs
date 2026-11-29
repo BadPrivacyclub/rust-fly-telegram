@@ -8,6 +8,7 @@ use tracing::info;
 
 mod account_tools;
 mod anti_delete;
+mod antistalk;
 mod app;
 mod automations;
 mod backup;
@@ -148,6 +149,7 @@ async fn run() -> Result<()> {
         jobs: jobs::JobManager::new(),
         automations: automations::Engine::new(),
         recovery: recovery::Recovery::new(),
+        antistalk: antistalk::AntiStalk::new(),
     });
     automations::spawn(Arc::clone(&services), Arc::clone(&services.automations));
     recovery::spawn(Arc::clone(&services));
@@ -157,6 +159,7 @@ async fn run() -> Result<()> {
     loader.load_all().await?;
     loader::schedule::spawn(Arc::clone(&loader));
     offsite::spawn(Arc::clone(&services));
+    antistalk::spawn(Arc::clone(&services));
 
     {
         let loader_w = Arc::clone(&loader);

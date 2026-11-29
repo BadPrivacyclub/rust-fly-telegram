@@ -244,6 +244,30 @@ private again and is reused next time. If the account already owns the maximum n
 channels, the command warns first and continues only with `.persona <name> !`. `.persona`
 alone lists personas and shows the active one. The panel offers the same under Accounts → Persona.
 
+### Anti-stalk
+
+Panel, Anti-stalk. Pick the accounts to scan, and fly-telegram reads the members of their
+groups and finds people who keep turning up next to you. Each person gets a score from 0 to
+100 with the reasons behind it:
+
+- **shared groups**, weighted by size: three shared chats of 30 people count far more than
+  ten public groups of 50 000;
+- **joined after you**: the person joined a group within hours of your account, again and
+  again;
+- **sees several of your accounts**, so they could tell the accounts belong together;
+- a missing username and photo, a bot, or earlier names.
+
+The tab shows the suspects, the joins that followed yours, links between your accounts
+(groups that contain two of them, and people who see both), and every group with how many
+suspects it holds. A person's card lists the shared groups with both join dates and earlier
+names, with buttons to watch, whitelist, block from every account that sees them, or ban from
+the groups where you are an admin. New suspects and watched people joining your groups arrive
+in the inbox. Scans run every 24 hours by default, groups whose admins hid the members and
+groups above the size limit are skipped, and the results export to CSV.
+
+The index holds ids, names, and join dates, never messages, and is stored encrypted with the
+storage key in `data/antistalk.bin`.
+
 ### Anti-delete in a private channel
 
 `.antidelete channel on` keeps deleted messages in a private channel of the account instead
@@ -308,6 +332,7 @@ and can end them. See [docs/RELEASE-SIGNING.md](docs/RELEASE-SIGNING.md) for sig
 | Tasks | Background tasks with progress, logs, and cancel |
 | Modules | Enable or disable, configure, grant permissions to sandboxed modules, view source, reload, delete, install from a URL |
 | Logs | Live log stream with a level filter |
+| Anti-stalk | People who keep turning up in your groups, accounts that can be tied together, scans, watchlist, block and ban |
 | Anti-delete | Search deleted messages and preview their media |
 | Backups | Download a backup, or restore one and restart; encrypted backups on a schedule in a private Telegram channel, with restore |
 | Settings | Prefixes, language, sudo users, handlers, notifications, panel and master passwords, proxy, updates, restart |

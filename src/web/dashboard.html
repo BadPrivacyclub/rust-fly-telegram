@@ -59,6 +59,7 @@
       <button class="nav-item" data-page="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></svg><span data-i18n="Accounts">Accounts</span></button>
       <button class="nav-item" data-page="export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/></svg><span data-i18n="Export">Export</span></button>
       <button class="nav-item" data-page="recovery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/></svg><span data-i18n="Session recovery">Session recovery</span><span class="nav-badge hidden" id="recovery-badge">0</span></button>
+      <button class="nav-item" data-page="antistalk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg><span>Anti-stalk</span><span class="nav-badge hidden" id="antistalk-badge">0</span></button>
       <button class="nav-item" data-page="automations"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span data-i18n="Automations">Automations</span></button>
       <button class="nav-item" data-page="tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/></svg><span data-i18n="Tasks">Tasks</span><span class="nav-badge hidden" id="tasks-badge">0</span></button>
       <button class="nav-item" data-page="modules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span data-i18n="Modules">Modules</span></button>
@@ -100,6 +101,26 @@
           <div class="row"><button class="btn btn-sm" id="modpage-refresh" data-i18n="Refresh">Refresh</button></div>
         </div>
         <div class="stack" id="modpage-body" data-module=""></div>
+      </section>
+
+      <section class="page hidden" id="page-antistalk">
+        <div class="page-head">
+          <div><h1>Anti-stalk</h1><p id="as-sub" data-i18n="People who keep turning up in your groups.">People who keep turning up in your groups.</p></div>
+          <div class="row">
+            <a class="btn btn-sm" href="/api/antistalk/export.csv" download data-i18n="Export CSV">Export CSV</a>
+            <button class="btn btn-primary btn-sm" id="as-scan" data-i18n="Scan now">Scan now</button>
+          </div>
+        </div>
+        <div class="alert hidden" id="as-job" style="margin-bottom:12px"></div>
+        <div class="tabs" id="as-tabs" style="margin-bottom:12px;flex-wrap:wrap">
+          <button class="tab active" data-as-tab="summary" data-i18n="Summary">Summary</button>
+          <button class="tab" data-as-tab="suspects" data-i18n="Suspects">Suspects</button>
+          <button class="tab" data-as-tab="follows" data-i18n="Followed in">Followed in</button>
+          <button class="tab" data-as-tab="links" data-i18n="Account links">Account links</button>
+          <button class="tab" data-as-tab="groups" data-i18n="Groups">Groups</button>
+          <button class="tab" data-as-tab="settings" data-i18n="Settings">Settings</button>
+        </div>
+        <div id="as-body" class="stack"></div>
       </section>
 
       <section class="page" id="page-overview">
@@ -486,6 +507,87 @@
       "Set a panel password so the panel is not only protected by one-time links.": "Задайте пароль панели, чтобы вход не зависел только от одноразовых ссылок.",
       "Your database is stored unencrypted. Set a master password in Settings → Security.": "База хранится без шифрования. Задайте мастер-пароль в Настройки → Безопасность.",
       "Grant permissions": "Выдать разрешения",
+      "People who keep turning up in your groups.": "Люди, которые снова и снова оказываются в ваших группах.",
+      "Export CSV": "Экспорт CSV",
+      "Scan now": "Сканировать сейчас",
+      "Summary": "Сводка",
+      "Suspects": "Подозрительные",
+      "Followed in": "Вступали следом",
+      "Account links": "Связи аккаунтов",
+      "d": "дн",
+      "Score": "Оценка",
+      "Person": "Человек",
+      "Shared": "Общих",
+      "Followed": "Следом",
+      "Accounts": "Аккаунты",
+      "Why": "Почему",
+      "Last scan": "Последнее сканирование",
+      "No scan yet. Pick accounts in Settings and press Scan now.": "Сканирования ещё не было. Выберите аккаунты в настройках и нажмите «Сканировать сейчас».",
+      "Scanning": "Сканирование",
+      "Groups read": "Прочитано групп",
+      "People indexed": "Людей в индексе",
+      "Joined after you": "Вступали следом",
+      "See several accounts": "Видят несколько аккаунтов",
+      "Hidden or too large": "Скрытые или слишком большие",
+      "Top suspects": "Главные подозрительные",
+      "Recent follows": "Недавние вступления следом",
+      "Search by name, username, or id": "Поиск по имени, юзернейму или id",
+      "People who joined a group within the follow window after one of your accounts.": "Люди, которые вступили в группу вскоре после одного из ваших аккаунтов.",
+      "Between your accounts": "Между вашими аккаунтами",
+      "Groups with both": "Групп с обоими",
+      "People who see both": "Видят оба",
+      "Everyone in a group with both accounts can tell they belong together.": "Все участники группы, где есть оба аккаунта, могут понять, что они связаны.",
+      "Select two or more accounts to compare them.": "Выберите два аккаунта или больше, чтобы сравнить их.",
+      "People who see several accounts": "Кто видит несколько аккаунтов",
+      "Group": "Группа",
+      "Members": "Участники",
+      "Status": "Статус",
+      "read": "прочитана",
+      "members hidden": "участники скрыты",
+      "too large": "слишком большая",
+      "error": "ошибка",
+      "Include": "Включить",
+      "Exclude": "Исключить",
+      "Scheduled scans and join alerts": "Сканирование по расписанию и оповещения о вступлениях",
+      "Accounts to scan": "Аккаунты для сканирования",
+      "No connected accounts": "Нет подключённых аккаунтов",
+      "Suspect score": "Порог оценки",
+      "From 1 to 100; people at or above it are suspects": "От 1 до 100; с этой оценки человек считается подозрительным",
+      "Shared groups to list a person": "Общих групп, чтобы попасть в список",
+      "Fewer shared groups are ignored": "При меньшем числе общих групп человек не показывается",
+      "Follow window, hours": "Окно «следом», часов",
+      "A join this soon after yours counts as following": "Вступление в этот срок после вашего считается «следом»",
+      "Largest group to read": "Самая большая группа для чтения",
+      "Bigger groups are skipped; Telegram gives at most 10 000": "Группы больше пропускаются; Telegram отдаёт не больше 10 000",
+      "Scan every, hours": "Сканировать каждые, часов",
+      "0 turns automatic scans off": "0 выключает автоматическое сканирование",
+      "Leave out contacts": "Не учитывать контакты",
+      "Report new suspects in the inbox": "Сообщать о новых подозрительных во Входящих",
+      "Delete collected data": "Удалить собранные данные",
+      "Watchlist": "Список наблюдения",
+      "Whitelist": "Белый список",
+      "The index holds ids, names, and join dates, never messages. It is encrypted with the storage key and stays on this computer.": "В индексе только id, имена и даты вступления, сообщений нет. Он зашифрован ключом хранилища и не покидает этот компьютер.",
+      "Delete everything Anti-stalk collected? Settings and lists stay.": "Удалить всё, что собрал Anti-stalk? Настройки и списки останутся.",
+      "You joined": "Вы вступили",
+      "They joined": "Он вступил",
+      "After": "Через",
+      "open in Telegram": "открыть в Telegram",
+      "premium": "premium",
+      "contact": "контакт",
+      "deleted": "удалён",
+      "no username or photo": "без юзернейма и фото",
+      "First seen": "Впервые замечен",
+      "Last seen": "Последний раз",
+      "Earlier names": "Прежние имена",
+      "Stop watching": "Перестать следить",
+      "Watch": "Следить",
+      "Remove from whitelist": "Убрать из белого списка",
+      "Block": "Заблокировать",
+      "Ban where I am admin": "Забанить там, где я админ",
+      "Block this person from every scanned account that sees them?": "Заблокировать этого человека со всех просканированных аккаунтов, которые его видят?",
+      "Ban this person from every group where your account is an admin?": "Забанить этого человека во всех группах, где ваш аккаунт админ?",
+      "Done": "Готово",
+      "Scan started": "Сканирование запущено",
       "Module pages": "Страницы модулей",
       "Refresh": "Обновить",
       "Module": "Модуль",
@@ -842,7 +944,7 @@
       $("sidebar").classList.remove("open");
       Fly.store.set("fly.page", page);
       if (location.hash !== `#${page}`) history.replaceState(null, "", `#${page}`);
-      ({ inbox: loadInbox, overview: () => { loadStatus(); loadWidgets(); }, accounts: loadAccounts, export: loadExports, recovery: loadRecovery, automations: loadRules, tasks: loadJobs, modules: loadModules, logs: () => loadLogs(true), antidelete: () => { loadAdSettings(); loadDeleted(); }, backups: () => { loadSettings(); loadOffsite(); }, settings: () => { loadSettings(); loadPremium(); loadDevices(); loadPanelSessions(); } })[page]?.();
+      ({ antistalk: loadAntistalk, inbox: loadInbox, overview: () => { loadStatus(); loadWidgets(); }, accounts: loadAccounts, export: loadExports, recovery: loadRecovery, automations: loadRules, tasks: loadJobs, modules: loadModules, logs: () => loadLogs(true), antidelete: () => { loadAdSettings(); loadDeleted(); }, backups: () => { loadSettings(); loadOffsite(); }, settings: () => { loadSettings(); loadPremium(); loadDevices(); loadPanelSessions(); } })[page]?.();
     }
     document.querySelectorAll(".nav-item").forEach((el) => el.addEventListener("click", () => showPage(el.dataset.page)));
     $("menu-toggle").addEventListener("click", () => $("sidebar").classList.toggle("open"));
@@ -1182,6 +1284,215 @@
         runPanelAction(form, form.dataset.panelForm, values);
       });
     }
+
+    // Anti-stalk tab.
+    let asData = null;
+    let asTab = "summary";
+    let asQuery = "";
+
+    function asAccount(session) {
+      const known = (asData?.accounts || []).find((a) => a.session === session) || asData?.scanned?.[session];
+      return known?.name || session;
+    }
+    function asDate(ts) { return ts ? new Date(ts * 1000).toLocaleString() : "-"; }
+    function asAfter(seconds) {
+      if (seconds == null) return "-";
+      const hours = seconds / 3600;
+      return hours < 1 ? `${Math.max(1, Math.round(seconds / 60))} ${Fly.t("min")}` : hours < 48 ? `${hours.toFixed(1)} ${Fly.t("h")}` : `${(hours / 24).toFixed(1)} ${Fly.t("d")}`;
+    }
+    function asReason(r) {
+      const ru = Fly.lang === "ru";
+      switch (r.kind) {
+        case "groups": return ru ? `общих групп: ${r.count}${r.small ? `, маленьких: ${r.small}` : ""}` : `${r.count} shared groups${r.small ? `, ${r.small} small` : ""}`;
+        case "follows": return ru ? `вступал следом: ${r.count}` : `joined after you ${r.count} times`;
+        case "accounts": return ru ? `видит ваших аккаунтов: ${r.count}` : `sees ${r.count} of your accounts`;
+        case "throwaway": return ru ? "без юзернейма и фото" : "no username or photo";
+        case "bot": return ru ? "бот" : "a bot";
+        case "renamed": return ru ? `менял имя: ${r.count}` : `renamed ${r.count} times`;
+        case "watched": return ru ? "под наблюдением" : "watched";
+        default: return r.kind;
+      }
+    }
+    function asScore(score) {
+      const kind = score >= (asData?.settings?.threshold || 50) ? "err" : score >= 30 ? "warn" : "";
+      return `<span class="badge ${kind}">${score}</span>`;
+    }
+    function asPersonName(id, name, username) {
+      return `<a href="#" data-as-person="${id}">${esc(name || String(id))}</a>${username ? ` <span class="faint">@${esc(username)}</span>` : ""}`;
+    }
+    function asSuspectRows(list) {
+      if (!list.length) return `<p class="muted">${esc(Fly.t("Nothing here yet."))}</p>`;
+      return `<div style="overflow-x:auto"><table class="mp-table"><thead><tr><th>${esc(Fly.t("Score"))}</th><th>${esc(Fly.t("Person"))}</th><th>${esc(Fly.t("Shared"))}</th><th>${esc(Fly.t("Followed"))}</th><th>${esc(Fly.t("Accounts"))}</th><th>${esc(Fly.t("Why"))}</th></tr></thead><tbody>${list.map((p) => `
+        <tr><td>${asScore(p.score)}</td><td>${asPersonName(p.id, p.name, p.username)}${p.watched ? ` <span class="badge info">${esc(Fly.t("watched"))}</span>` : ""}</td><td>${p.shared}</td><td>${p.follows}</td><td>${p.accounts.length}</td>
+        <td class="small faint">${esc(p.reasons.map(asReason).join(", "))}</td></tr>`).join("")}</tbody></table></div>`;
+    }
+
+    function renderAntistalk() {
+      const d = asData;
+      if (!d) return;
+      $("as-sub").textContent = d.scanned_at ? `${Fly.t("Last scan")}: ${asDate(d.scanned_at)}` : Fly.t("No scan yet. Pick accounts in Settings and press Scan now.");
+      $("as-scan").disabled = d.running;
+      const job = d.job;
+      $("as-job").classList.toggle("hidden", !job || (!d.running && job.status === "done"));
+      if (job) {
+        const kind = job.status === "failed" ? "err" : job.status === "running" ? "" : "ok";
+        $("as-job").className = `alert ${kind}`;
+        $("as-job").textContent = job.status === "running"
+          ? `${Fly.t("Scanning")}: ${job.done}/${job.total}${job.log.length ? ` · ${job.log[job.log.length - 1]}` : ""}`
+          : `${job.summary || job.status}`;
+      }
+      $("antistalk-badge").textContent = d.stats.flagged;
+      $("antistalk-badge").classList.toggle("hidden", !d.stats.flagged);
+      document.querySelectorAll("[data-as-tab]").forEach((el) => el.classList.toggle("active", el.dataset.asTab === asTab));
+      const body = $("as-body");
+      const st = d.stats;
+      const threshold = d.settings.threshold;
+      if (asTab === "summary") {
+        const top = d.suspects.filter((p) => p.score >= threshold).slice(0, 10);
+        body.innerHTML = `
+          <div class="mp-stats">
+            ${[["Groups read", `${st.read}/${st.groups}`], ["People indexed", st.people], ["Suspects", st.flagged], ["Joined after you", st.follows], ["See several accounts", st.bridges], ["Hidden or too large", st.hidden + st.too_large]]
+              .map(([label, value]) => `<div class="mp-stat"><div class="small faint">${esc(Fly.t(label))}</div><div class="v">${esc(value)}</div></div>`).join("")}
+          </div>
+          <div class="card stack"><h2 style="margin:0">${esc(Fly.t("Top suspects"))}</h2>${asSuspectRows(top)}</div>
+          <div class="card stack"><h2 style="margin:0">${esc(Fly.t("Recent follows"))}</h2>${renderFollows(d.follows.slice(0, 10))}</div>`;
+      } else if (asTab === "suspects") {
+        const q = asQuery.toLowerCase();
+        const list = d.suspects.filter((p) => !q || p.name.toLowerCase().includes(q) || (p.username || "").toLowerCase().includes(q) || String(p.id).includes(q));
+        body.innerHTML = `<div class="row"><input class="input" id="as-search" placeholder="${esc(Fly.t("Search by name, username, or id"))}" value="${esc(asQuery)}" style="max-width:320px"><span class="small faint">${list.length}</span></div>
+          <div class="card">${asSuspectRows(list)}</div>`;
+        $("as-search").addEventListener("input", (e) => { asQuery = e.target.value; const pos = e.target.selectionStart; renderAntistalk(); const el = $("as-search"); el.focus(); el.setSelectionRange(pos, pos); });
+      } else if (asTab === "follows") {
+        body.innerHTML = `<div class="card stack"><p class="small faint" style="margin:0">${esc(Fly.t("People who joined a group within the follow window after one of your accounts."))}</p>${renderFollows(d.follows)}</div>`;
+      } else if (asTab === "links") {
+        const pairs = d.links.pairs;
+        body.innerHTML = `
+          <div class="card stack"><h2 style="margin:0">${esc(Fly.t("Between your accounts"))}</h2>
+            ${pairs.length ? `<table class="mp-table"><thead><tr><th>${esc(Fly.t("Accounts"))}</th><th>${esc(Fly.t("Groups with both"))}</th><th>${esc(Fly.t("People who see both"))}</th></tr></thead><tbody>${pairs.map((p) => `
+              <tr><td>${esc(asAccount(p.a))} + ${esc(asAccount(p.b))}</td><td>${p.shared_groups.length ? `<span class="badge err">${p.shared_groups.length}</span>` : 0}</td><td>${p.shared_people}</td></tr>`).join("")}</tbody></table>
+              <p class="small faint" style="margin:0">${esc(Fly.t("Everyone in a group with both accounts can tell they belong together."))}</p>` : `<p class="muted">${esc(Fly.t("Select two or more accounts to compare them."))}</p>`}
+          </div>
+          <div class="card stack"><h2 style="margin:0">${esc(Fly.t("People who see several accounts"))}</h2>
+            ${d.links.bridges.length ? `<table class="mp-table"><thead><tr><th>${esc(Fly.t("Person"))}</th><th>${esc(Fly.t("Accounts"))}</th></tr></thead><tbody>${d.links.bridges.map((b) => `
+              <tr><td>${asPersonName(b.user_id, b.name, b.username)}</td><td class="small">${Object.entries(b.accounts).map(([s, g]) => `${esc(asAccount(s))} (${g.length})`).join(", ")}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">${esc(Fly.t("Nothing here yet."))}</p>`}
+          </div>`;
+      } else if (asTab === "groups") {
+        const label = { ok: "read", hidden: "members hidden", too_large: "too large", error: "error" };
+        body.innerHTML = `<div class="card" style="overflow-x:auto"><table class="mp-table"><thead><tr><th>${esc(Fly.t("Group"))}</th><th>${esc(Fly.t("Members"))}</th><th>${esc(Fly.t("Status"))}</th><th>${esc(Fly.t("Suspects"))}</th><th>${esc(Fly.t("Followed in"))}</th><th>${esc(Fly.t("Accounts"))}</th><th></th></tr></thead><tbody>${d.groups.map((g) => `
+          <tr class="${g.excluded ? "faint" : ""}"><td>${esc(g.title)}${g.username ? ` <span class="faint">@${esc(g.username)}</span>` : ""}${g.admin ? ` <span class="badge info">admin</span>` : ""}</td>
+          <td>${g.read}${g.size && g.size !== g.read ? ` / ${g.size}` : ""}</td>
+          <td><span class="badge ${g.status === "ok" ? "" : g.status === "error" ? "err" : "warn"}" title="${esc(g.error || "")}">${esc(Fly.t(label[g.status] || g.status))}</span></td>
+          <td>${g.suspects ? `<span class="badge err">${g.suspects}</span>` : 0}</td><td>${g.follows}</td>
+          <td class="small">${esc(g.accounts.map(asAccount).join(", "))}</td>
+          <td><button class="btn btn-sm" data-as-group="${g.id}" data-as-excluded="${g.excluded}">${esc(Fly.t(g.excluded ? "Include" : "Exclude"))}</button></td></tr>`).join("")}</tbody></table></div>`;
+      } else if (asTab === "settings") {
+        const s = d.settings;
+        const num = (key, label, hint, min, max) => `<div class="field"><label for="as-${key}">${esc(Fly.t(label))}</label><input class="input" type="number" id="as-${key}" min="${min}" max="${max}" value="${s[key]}"><span class="hint">${esc(Fly.t(hint))}</span></div>`;
+        const flag = (key, label) => `<label class="row"><input type="checkbox" id="as-${key}" ${s[key] ? "checked" : ""}> ${esc(Fly.t(label))}</label>`;
+        const people = (ids) => ids.length ? ids.map((id) => `<span class="chip">${esc(String(id))} <a href="#" data-as-person="${id}">&#8599;</a></span>`).join(" ") : `<span class="faint">-</span>`;
+        body.innerHTML = `
+          <div class="card stack">
+            ${flag("enabled", "Scheduled scans and join alerts")}
+            <div class="field"><label>${esc(Fly.t("Accounts to scan"))}</label>
+              ${d.accounts.length ? d.accounts.map((a) => `<label class="row"><input type="checkbox" data-as-account="${esc(a.session)}" ${s.accounts.includes(a.session) ? "checked" : ""}> ${esc(a.name)} <span class="faint small">${esc(a.session)}</span></label>`).join("") : `<span class="faint">${esc(Fly.t("No connected accounts"))}</span>`}
+            </div>
+            <div class="grid grid-2">
+              ${num("threshold", "Suspect score", "From 1 to 100; people at or above it are suspects", 1, 100)}
+              ${num("min_shared", "Shared groups to list a person", "Fewer shared groups are ignored", 1, 20)}
+              ${num("follow_hours", "Follow window, hours", "A join this soon after yours counts as following", 1, 720)}
+              ${num("max_members", "Largest group to read", "Bigger groups are skipped; Telegram gives at most 10 000", 50, 10000)}
+              ${num("rescan_hours", "Scan every, hours", "0 turns automatic scans off", 0, 720)}
+            </div>
+            ${flag("ignore_contacts", "Leave out contacts")}
+            ${flag("notify", "Report new suspects in the inbox")}
+            <div class="row"><button class="btn btn-primary" id="as-save">${esc(Fly.t("Save"))}</button><button class="btn btn-danger" id="as-clear">${esc(Fly.t("Delete collected data"))}</button></div>
+          </div>
+          <div class="card stack"><h2 style="margin:0">${esc(Fly.t("Watchlist"))}</h2><div>${people(s.watchlist)}</div>
+            <h2 style="margin:0">${esc(Fly.t("Whitelist"))}</h2><div>${people(s.whitelist)}</div></div>
+          <p class="small faint">${esc(Fly.t("The index holds ids, names, and join dates, never messages. It is encrypted with the storage key and stays on this computer."))}</p>`;
+        $("as-save").addEventListener("click", async () => {
+          const value = (key) => Number($(`as-${key}`).value);
+          const body = { ...s,
+            enabled: $("as-enabled").checked, ignore_contacts: $("as-ignore_contacts").checked, notify: $("as-notify").checked,
+            threshold: value("threshold"), min_shared: value("min_shared"), follow_hours: value("follow_hours"), max_members: value("max_members"), rescan_hours: value("rescan_hours"),
+            accounts: [...document.querySelectorAll("[data-as-account]:checked")].map((el) => el.dataset.asAccount) };
+          await action(() => Fly.api("/api/antistalk/settings", { body }), "Saved").catch(() => {});
+          loadAntistalk();
+        });
+        $("as-clear").addEventListener("click", async () => {
+          if (!confirm(Fly.t("Delete everything Anti-stalk collected? Settings and lists stay."))) return;
+          await action(() => Fly.api("/api/antistalk/clear", { method: "POST" }), "Saved").catch(() => {});
+          loadAntistalk();
+        });
+      }
+    }
+
+    function renderFollows(list) {
+      if (!list.length) return `<p class="muted">${esc(Fly.t("Nothing here yet."))}</p>`;
+      return `<div style="overflow-x:auto"><table class="mp-table"><thead><tr><th>${esc(Fly.t("Person"))}</th><th>${esc(Fly.t("Group"))}</th><th>${esc(Fly.t("You joined"))}</th><th>${esc(Fly.t("They joined"))}</th><th>${esc(Fly.t("After"))}</th></tr></thead><tbody>${list.map((f) => `
+        <tr><td>${asPersonName(f.user_id, f.name)}</td><td>${esc(f.group)}</td><td class="small">${asDate(f.own_joined)}</td><td class="small">${asDate(f.joined)}</td><td>${asAfter(f.after)}</td></tr>`).join("")}</tbody></table></div>`;
+    }
+
+    async function loadAntistalk(quiet) {
+      try { asData = await Fly.api("/api/antistalk"); } catch (err) { if (!quiet) $("as-body").innerHTML = `<div class="alert err">${esc(err.message)}</div>`; return; }
+      if (quiet && document.activeElement?.id === "as-search") return;
+      renderAntistalk();
+    }
+
+    async function openPerson(id) {
+      let p;
+      try { p = await Fly.api(`/api/antistalk/person/${id}`); } catch (err) { Fly.toast(err.message, "err"); return; }
+      const box = document.createElement("div");
+      box.className = "stack";
+      const flags = [p.bot && "bot", p.premium && "premium", p.contact && "contact", p.deleted && "deleted", !p.username && !p.photo && "no username or photo"].filter(Boolean);
+      box.innerHTML = `
+        <div class="row between"><div><b>${esc(p.name || String(p.id))}</b>${p.username ? ` <span class="faint">@${esc(p.username)}</span>` : ""}<div class="small faint">id ${p.id} · <a href="tg://user?id=${p.id}">${esc(Fly.t("open in Telegram"))}</a></div></div>
+          ${p.suspect ? asScore(p.suspect.score) : ""}</div>
+        ${flags.length ? `<div class="chips">${flags.map((f) => `<span class="chip">${esc(Fly.t(f))}</span>`).join("")}</div>` : ""}
+        ${p.suspect ? `<p class="small" style="margin:0">${esc(p.suspect.reasons.map(asReason).join(", "))}</p>` : ""}
+        <div class="small faint">${esc(Fly.t("First seen"))}: ${asDate(p.first_seen)} · ${esc(Fly.t("Last seen"))}: ${asDate(p.last_seen)}</div>
+        <div style="overflow-x:auto"><table class="mp-table"><thead><tr><th>${esc(Fly.t("Group"))}</th><th>${esc(Fly.t("Members"))}</th><th>${esc(Fly.t("You joined"))}</th><th>${esc(Fly.t("They joined"))}</th><th>${esc(Fly.t("After"))}</th><th>${esc(Fly.t("Accounts"))}</th></tr></thead><tbody>${p.groups.map((g) => `
+          <tr><td>${esc(g.title)}</td><td>${g.size}</td><td class="small">${asDate(g.own_joined)}</td><td class="small">${asDate(g.joined)}</td><td>${g.after != null && g.after > 0 ? asAfter(g.after) : "-"}</td><td class="small">${esc(g.accounts.map(asAccount).join(", "))}</td></tr>`).join("")}</tbody></table></div>
+        ${p.history.length ? `<div><b class="small">${esc(Fly.t("Earlier names"))}</b><ul style="margin:4px 0;padding-left:18px">${p.history.map((h) => `<li class="small">${esc(h.name)}${h.username ? ` @${esc(h.username)}` : ""} <span class="faint">${asDate(h.at)}</span></li>`).join("")}</ul></div>` : ""}
+        <div class="row" style="flex-wrap:wrap">
+          <button class="btn btn-sm" data-act="${p.watched ? "unwatch" : "watch"}">${esc(Fly.t(p.watched ? "Stop watching" : "Watch"))}</button>
+          <button class="btn btn-sm" data-act="${p.whitelisted ? "unwhitelist" : "whitelist"}">${esc(Fly.t(p.whitelisted ? "Remove from whitelist" : "Whitelist"))}</button>
+          <button class="btn btn-sm btn-danger" data-act="block">${esc(Fly.t("Block"))}</button>
+          ${p.can_ban ? `<button class="btn btn-sm btn-danger" data-act="ban">${esc(Fly.t("Ban where I am admin"))}</button>` : ""}
+        </div>`;
+      box.addEventListener("click", async (e) => {
+        const button = e.target.closest("[data-act]");
+        if (!button) return;
+        const act = button.dataset.act;
+        if ((act === "block" || act === "ban") && !confirm(Fly.t(act === "block" ? "Block this person from every scanned account that sees them?" : "Ban this person from every group where your account is an admin?"))) return;
+        const result = await action(() => Fly.api("/api/antistalk/action", { body: { action: act, id: p.id } }), "Saved").catch(() => null);
+        if (result && result.count != null) Fly.toast(`${Fly.t("Done")}: ${result.count}`, "ok");
+        closeModal();
+        loadAntistalk();
+      });
+      openModal("Anti-stalk", box);
+    }
+
+    $("as-tabs").addEventListener("click", (e) => {
+      const tab = e.target.closest("[data-as-tab]");
+      if (!tab) return;
+      asTab = tab.dataset.asTab;
+      renderAntistalk();
+    });
+    $("as-body").addEventListener("click", async (e) => {
+      const person = e.target.closest("[data-as-person]");
+      if (person) { e.preventDefault(); openPerson(person.dataset.asPerson); return; }
+      const group = e.target.closest("[data-as-group]");
+      if (group) {
+        const excluded = group.dataset.asExcluded === "true";
+        await action(() => Fly.api("/api/antistalk/action", { body: { action: excluded ? "include" : "exclude", id: Number(group.dataset.asGroup) } }), "Saved").catch(() => {});
+        loadAntistalk();
+      }
+    });
+    $("as-scan").addEventListener("click", async () => {
+      await action(() => Fly.api("/api/antistalk/scan", { method: "POST" }), "Scan started").catch(() => {});
+      loadAntistalk();
+    });
 
     function renderModules() {
       const q = $("module-search").value.trim().toLowerCase();
@@ -2958,6 +3269,7 @@
       if (currentPage === "overview") loadStatus();
       if (currentPage === "logs" && $("log-auto").checked) loadLogs(false);
       if (currentPage === "tasks") loadJobs();
+      if (currentPage === "antistalk" && asData?.running) loadAntistalk(true);
       pollInbox();
     }, 3000);
   </script>

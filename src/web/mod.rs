@@ -16,6 +16,7 @@ use tower_http::services::ServeDir;
 use tracing::info;
 
 mod accounts_api;
+mod antistalk_api;
 mod api;
 pub mod auth;
 mod device_api;
@@ -146,6 +147,16 @@ fn dashboard_router(state: AppState, panel_auth: Arc<auth::PanelAuth>) -> Router
             "/api/panel-sessions/{id}",
             delete(api::revoke_panel_session),
         )
+        .route("/api/antistalk", get(antistalk_api::overview))
+        .route(
+            "/api/antistalk/settings",
+            post(antistalk_api::save_settings),
+        )
+        .route("/api/antistalk/scan", post(antistalk_api::scan))
+        .route("/api/antistalk/person/{id}", get(antistalk_api::person))
+        .route("/api/antistalk/action", post(antistalk_api::action))
+        .route("/api/antistalk/clear", post(antistalk_api::clear))
+        .route("/api/antistalk/export.csv", get(antistalk_api::export))
         .route("/api/inbox", get(inbox_api::page))
         .route("/api/inbox/read", post(inbox_api::mark_read))
         .route("/api/inbox/action", post(inbox_api::act))
@@ -669,6 +680,68 @@ mod tests {
             .await;
         assert_eq!(right.status_code(), 200);
         assert!(right.headers().get("set-cookie").is_some());
+    }
+
+    #[tokio::test]
+    async fn antistalk_settings_reports_and_actions() {
+        let (server, services) = dashboard_server().await;
+        let cookie = login(&server, &services).await;
+        let get =
+            |path: &'static str| local(&server, "GET", path).add_header("cookie", cookie.clone());
+        let post =
+            |path: &'static str| local(&server, "POST", path).add_header("cookie", cookie.clone());
+
+        let overview: serde_json::Value = get("/api/antistalk").await.json();
+        assert_eq!(overview["settings"]["threshold"], 50);
+        assert_eq!(overview["stats"]["people"], 0);
+
+        let res = post("/api/antistalk/settings")
+            .json(&json!({ "accounts": ["a.session"], "threshold": 250, "whitelist": [7, 7] }))
+            .await;
+        assert_eq!(res.status_code(), 200, "{}", res.text());
+        let saved = crate::antistalk::settings(&services.db).await;
+        assert_eq!(saved.threshold, 100);
+        assert_eq!(saved.whitelist, vec![7]);
+
+        let res = post("/api/antistalk/action")
+            .json(&json!({ "action": "watch", "id": 9 }))
+            .await;
+        assert_eq!(res.status_code(), 200);
+        assert_eq!(
+            crate::antistalk::settings(&services.db).await.watchlist,
+            vec![9]
+        );
+        let res = post("/api/antistalk/action")
+            .json(&json!({ "action": "block", "id": 9 }))
+            .await;
+        assert_eq!(res.status_code(), 400, "nobody to block in an empty index");
+        let res = post("/api/antistalk/action")
+            .json(&json!({ "action": "launch", "id": 9 }))
+            .await;
+        assert_eq!(res.status_code(), 400);
+
+        assert_eq!(get("/api/antistalk/person/9").await.status_code(), 404);
+        let csv = get("/api/antistalk/export.csv").await;
+        assert!(csv.text().starts_with("id,name,username,score"));
+
+        // No selected account is connected in the test, so the scan fails as a job.
+        let res = post("/api/antistalk/scan").await;
+        assert_eq!(res.status_code(), 200);
+        for _ in 0..50 {
+            if !services.antistalk.running() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let job = services
+            .jobs
+            .list()
+            .await
+            .into_iter()
+            .find(|j| j.kind == "antistalk")
+            .unwrap();
+        assert_eq!(job.status, crate::jobs::JobStatus::Failed);
+        assert_eq!(post("/api/antistalk/clear").await.status_code(), 200);
     }
 
     #[tokio::test]
