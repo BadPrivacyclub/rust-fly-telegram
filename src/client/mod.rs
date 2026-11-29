@@ -286,6 +286,13 @@ async fn run_connection(
                 });
             }
             Update::Raw(raw) => {
+                if let Some(event) = crate::loader::events::raw_event(&raw.raw) {
+                    let events_loader = Arc::clone(&loader);
+                    let events_account = loader_account.clone();
+                    tokio::spawn(async move {
+                        events_loader.dispatch_raw(events_account, event).await;
+                    });
+                }
                 if let Some(reactions) = crate::loader::events::reactions(&raw.raw) {
                     let events_loader = Arc::clone(&loader);
                     let events_account = loader_account.clone();
@@ -329,6 +336,9 @@ fn spawn_message_handlers(loader: Arc<Loader>, account: LoaderAccount, msg: Mess
             if events_msg.action().is_some() {
                 events_loader
                     .dispatch_membership(events_account.clone(), events_msg.clone())
+                    .await;
+                events_loader
+                    .dispatch_chat_action(events_account.clone(), events_msg.clone())
                     .await;
             }
             events_loader

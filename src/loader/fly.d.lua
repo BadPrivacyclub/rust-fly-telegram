@@ -83,6 +83,39 @@
 ---@field message_id integer
 ---@field reactions FlyReactionCount[]
 
+---@class FlyPollEvent
+---@field kind "results"|"vote"
+---@field poll_id string
+---@field question? string With `results` when Telegram sends the poll along
+---@field closed? boolean
+---@field quiz? boolean
+---@field total_voters? integer
+---@field results? {option: integer, voters: integer, chosen: boolean, correct: boolean}[]
+---@field user_id? integer With `vote`
+---@field options? integer[] With `vote`: the chosen options, counting from 1
+
+---@class FlyStatusEvent
+---@field user_id integer
+---@field status "online"|"offline"|"recently"|"last_week"|"last_month"|"unknown"
+---@field online boolean
+---@field last_seen? integer Unix time, when offline
+---@field expires? integer Unix time, when online
+
+---@class FlyProfileEvent
+---@field user_id integer
+---@field field "name"|"username" The first field that changed
+---@field old? string
+---@field new? string
+---@field changes {field: string, old?: string, new?: string}[]
+
+---@class FlyChatActionEvent
+---@field chat_id integer
+---@field message_id integer
+---@field action_type string Such as `pin_message`, `chat_edit_title`, `phone_call`
+---@field actor_id? integer
+---@field title? string With `chat_edit_title`
+---@field pinned_id? integer With `pin_message`
+
 ---@class FlyFetchOptions
 ---@field method? string
 ---@field headers? table<string, string>
@@ -132,6 +165,13 @@
 ---@field on_join? fun(ctx: Ctx, ev: FlyMembershipEvent) Needs `telegram.read`
 ---@field on_leave? fun(ctx: Ctx, ev: FlyMembershipEvent) Needs `telegram.read`
 ---@field on_reaction? fun(ctx: Ctx, ev: FlyReactionEvent) Needs `telegram.read`
+---@field on_poll? fun(ctx: Ctx, ev: FlyPollEvent) Needs `telegram.read`
+---@field on_status? fun(ctx: Ctx, ev: FlyStatusEvent) Needs `telegram.presence`
+---@field on_typing? fun(ctx: Ctx, ev: {chat_id: integer, user_id: integer, action: string}) Needs `telegram.presence`; at most every 5 seconds per chat and person
+---@field on_profile? fun(ctx: Ctx, ev: FlyProfileEvent) Needs `telegram.read`
+---@field on_read? fun(ctx: Ctx, ev: {chat_id: integer, max_id: integer}) The other side read up to `max_id`; needs `telegram.read`
+---@field on_story? fun(ctx: Ctx, ev: {chat_id: integer, story_id: integer, deleted: boolean}) Needs `telegram.read`
+---@field on_chat_action? fun(ctx: Ctx, ev: FlyChatActionEvent) Service messages other than joins and leaves; needs `telegram.read`
 ---@field on_load? fun()
 ---@field on_unload? fun()
 

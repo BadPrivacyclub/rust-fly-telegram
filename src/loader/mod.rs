@@ -175,6 +175,8 @@ pub struct Loader {
     pub(crate) metrics: metrics::Metrics,
     pub(crate) peers: peers::PeerCache,
     pub(crate) timers: platform::Timers,
+    event_gate: events::Gate,
+    profiles: std::sync::Mutex<HashMap<i64, Value>>,
 }
 
 impl Loader {
@@ -198,6 +200,8 @@ impl Loader {
             metrics: metrics::Metrics::default(),
             peers: peers::PeerCache::default(),
             timers: platform::Timers::default(),
+            event_gate: events::Gate::default(),
+            profiles: std::sync::Mutex::new(HashMap::new()),
         };
         loader.refresh_premium().await?;
         Ok(loader)
@@ -1054,6 +1058,7 @@ impl Loader {
         self.dispatch_event(
             account,
             "on_message",
+            READ_PERMISSION,
             chat,
             Some(msg),
             Arc::new(move |lua, _| {
@@ -1070,6 +1075,7 @@ impl Loader {
         self: &Arc<Self>,
         account: Account,
         handler: &'static str,
+        permission: &'static str,
         chat: Option<i64>,
         message: Option<Message>,
         build: Arc<EventBuilder>,
@@ -1085,7 +1091,7 @@ impl Loader {
                             module.manifest.trusted,
                             &module.manifest.permissions,
                             &module.manifest.scopes,
-                            READ_PERMISSION,
+                            permission,
                             &account.session_file,
                             chat,
                         )
@@ -1148,6 +1154,7 @@ impl Loader {
         self.dispatch_event(
             account,
             "on_edit",
+            READ_PERMISSION,
             chat,
             Some(msg),
             Arc::new(move |lua, _| {
@@ -1170,6 +1177,7 @@ impl Loader {
         self.dispatch_event(
             account,
             handler,
+            READ_PERMISSION,
             Some(chat_id),
             Some(msg),
             Arc::new(move |lua, _| {
@@ -1188,6 +1196,7 @@ impl Loader {
         self.dispatch_event(
             account,
             "on_reaction",
+            READ_PERMISSION,
             chat,
             None,
             Arc::new(move |lua, _| {
@@ -1197,11 +1206,85 @@ impl Loader {
         .await;
     }
 
+    /// Delivers an event read from a raw update. Typing events are thinned to one every few
+    /// seconds per chat and person, and profile events carry the previous value.
+    pub async fn dispatch_raw(self: &Arc<Self>, account: Account, event: events::RawEvent) {
+        let mut data = event.data;
+        if let Some(key) = &event.throttle {
+            if !self
+                .event_gate
+                .pass(&format!("{}:{key}", account.session_file))
+            {
+                return;
+            }
+        }
+        if event.handler == "on_profile" {
+            let Some(change) = self.profile_change(&data) else {
+                return;
+            };
+            data = change;
+        }
+        self.dispatch_event(
+            account,
+            event.handler,
+            event.permission,
+            event.chat,
+            None,
+            Arc::new(move |lua, _| to_lua(lua, &data)),
+        )
+        .await;
+    }
+
+    /// The fields that changed since the last profile update of the user: `field`, `old`,
+    /// and `new`, with `changes` listing every changed field.
+    fn profile_change(&self, data: &Value) -> Option<Value> {
+        let user = data.get("user_id")?.as_i64()?;
+        let mut known = self.profiles.lock().unwrap_or_else(|e| e.into_inner());
+        let previous = known.insert(user, data.clone());
+        let mut changes = Vec::new();
+        for field in ["name", "username"] {
+            let old = previous
+                .as_ref()
+                .and_then(|p| p.get(field))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let new = data.get(field).cloned().unwrap_or(Value::Null);
+            if old != new {
+                changes.push(serde_json::json!({ "field": field, "old": old, "new": new }));
+            }
+        }
+        let first = changes.first()?.clone();
+        Some(serde_json::json!({
+            "user_id": user,
+            "field": first["field"],
+            "old": first["old"],
+            "new": first["new"],
+            "changes": changes,
+        }))
+    }
+
+    pub async fn dispatch_chat_action(self: &Arc<Self>, account: Account, msg: Message) {
+        let Some(data) = events::chat_action(&msg) else {
+            return;
+        };
+        let chat = Some(msg.peer_id().bot_api_dialog_id());
+        self.dispatch_event(
+            account,
+            "on_chat_action",
+            READ_PERMISSION,
+            chat,
+            Some(msg),
+            Arc::new(move |lua, _| to_lua(lua, &data)),
+        )
+        .await;
+    }
+
     pub async fn dispatch_deletion(self: &Arc<Self>, account: Account, deletion: events::Deletion) {
         let chat = deletion.chat_id;
         self.dispatch_event(
             account,
             "on_delete",
+            READ_PERMISSION,
             chat,
             None,
             Arc::new(move |lua, may| {
@@ -1780,6 +1863,26 @@ mod tests {
         assert_eq!(names, vec!["x".to_string()]);
         assert!(!is_module_file(&dir.join("fly.d.lua")));
         assert!(is_module_file(&dir.join("x.lua")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn profile_events_carry_the_previous_value() {
+        let (loader, dir) = loader_with(&[]).await;
+        let update = |name: &str, username: Option<&str>| serde_json::json!({ "user_id": 5, "name": name, "username": username });
+        let first = loader.profile_change(&update("Ann", Some("ann"))).unwrap();
+        assert!(first["old"].is_null());
+        assert!(loader.profile_change(&update("Ann", Some("ann"))).is_none());
+        let renamed = loader.profile_change(&update("Anna", Some("ann"))).unwrap();
+        assert_eq!(renamed["field"], "name");
+        assert_eq!(renamed["old"], "Ann");
+        assert_eq!(renamed["new"], "Anna");
+        let both = loader.profile_change(&update("A", None)).unwrap();
+        assert_eq!(both["changes"].as_array().unwrap().len(), 2);
+
+        assert!(loader.event_gate.pass("x"));
+        assert!(!loader.event_gate.pass("x"));
+        assert!(loader.event_gate.pass("y"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
