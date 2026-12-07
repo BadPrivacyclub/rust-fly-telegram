@@ -244,6 +244,22 @@ private again and is reused next time. If the account already owns the maximum n
 channels, the command warns first and continues only with `.persona <name> !`. `.persona`
 alone lists personas and shows the active one. The panel offers the same under Accounts → Persona.
 
+### Session guard
+
+Settings, Session guard. fly-telegram checks the Active sessions of every account once a
+minute. Telegram keeps one record per session; when a record keeps its identity but suddenly
+reports another operating system **and** another device, its key is used by someone else.
+The guard ends that session, and warns in the panel inbox and in Saved Messages of the
+account. A system update or a new location alone does not count: a proxy can borrow any
+location.
+
+If Telegram refuses to end it (a session of the userbot younger than 24 hours may not end
+others), every connected account gets a message in Saved Messages that names the account and
+the session to end by hand: "the session A became B". The inbox offers an **End the session**
+button to try again later. New sessions and a change of only the system or only the device
+are reported without ending anything, and a change of the session of the userbot itself is
+reported to every account. Every incident is kept in a log in the same card.
+
 ### Anti-stalk
 
 Panel, Anti-stalk. Pick the accounts to scan, and fly-telegram reads the members of their
@@ -333,7 +349,7 @@ and can end them. See [docs/RELEASE-SIGNING.md](docs/RELEASE-SIGNING.md) for sig
 | Modules | Enable or disable, configure, grant permissions to sandboxed modules, view source, reload, delete, install from a URL |
 | Logs | Live log stream with a level filter |
 | Anti-stalk | People who keep turning up in your groups, accounts that can be tied together, scans, watchlist, block and ban |
-| Anti-delete | Search deleted messages and preview their media |
+| Anti-delete | Deleted messages with filters by account, chat, and type, six sorts, type icons, how long each message lived, selection, and deletion from the archive |
 | Backups | Download a backup, or restore one and restart; encrypted backups on a schedule in a private Telegram channel, with restore |
 | Settings | Prefixes, language, sudo users, handlers, notifications, panel and master passwords, proxy, updates, restart |
 

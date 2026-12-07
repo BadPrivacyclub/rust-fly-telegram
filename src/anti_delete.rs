@@ -72,8 +72,146 @@ pub struct DeleteLogFilters {
     pub q: Option<String>,
     pub account: Option<String>,
     pub chat: Option<String>,
+    /// A media type, or `text` for messages without media.
     pub media_type: Option<String>,
     pub limit: Option<i64>,
+    pub offset: Option<i64>,
+    /// `newest` (default), `oldest`, `chat`, `sender`, `type`, or `size`.
+    pub sort: Option<String>,
+}
+
+/// The rows the filters of the panel select: `?1` text, `?2` account, `?3` chat, `?4` type.
+const FILTERED_ROWS: &str = r#"
+    FROM deleted_messages
+    JOIN accounts ON accounts.id = deleted_messages.account_id
+    JOIN chats
+        ON chats.account_id = deleted_messages.account_id
+        AND chats.id = deleted_messages.chat_id
+    WHERE
+        (
+            ?1 IS NULL
+            OR lower(accounts.name) LIKE ?1
+            OR lower(accounts.id) LIKE ?1
+            OR lower(chats.title) LIKE ?1
+            OR lower(chats.id) LIKE ?1
+            OR lower(coalesce(chats.username, '')) LIKE ?1
+            OR lower(coalesce(deleted_messages.sender_id, '')) LIKE ?1
+            OR lower(coalesce(deleted_messages.sender_name, '')) LIKE ?1
+            OR lower(coalesce(deleted_messages.sender_username, '')) LIKE ?1
+            OR lower(coalesce(deleted_messages.media_type, '')) LIKE ?1
+            OR lower(coalesce(deleted_messages.media_name, '')) LIKE ?1
+            OR lower(deleted_messages.text) LIKE ?1
+        )
+        AND (
+            ?2 IS NULL
+            OR accounts.id = ?2
+            OR accounts.session_file = ?2
+        )
+        AND (
+            ?3 IS NULL
+            OR lower(chats.id) LIKE ?3
+            OR lower(chats.title) LIKE ?3
+            OR lower(coalesce(chats.username, '')) LIKE ?3
+        )
+        AND (
+            ?4 IS NULL
+            OR deleted_messages.media_type = ?4
+            OR (?4 = 'text' AND deleted_messages.media_type IS NULL)
+        )
+"#;
+
+/// The ORDER BY of a sort the panel offers.
+fn order_by(sort: Option<&str>) -> &'static str {
+    match sort.unwrap_or("newest") {
+        "oldest" => "deleted_messages.id ASC",
+        "chat" => "lower(chats.title) ASC, deleted_messages.id DESC",
+        "sender" => "lower(coalesce(deleted_messages.sender_name, deleted_messages.sender_id, '')) ASC, deleted_messages.id DESC",
+        "type" => "coalesce(deleted_messages.media_type, '') ASC, deleted_messages.id DESC",
+        "size" => "coalesce(deleted_messages.media_size, -1) DESC, deleted_messages.id DESC",
+        _ => "deleted_messages.id DESC",
+    }
+}
+
+/// The filter parameters in the order of [`FILTERED_ROWS`].
+fn filter_params(filters: &DeleteLogFilters) -> [Option<String>; 4] {
+    [
+        normalized_like(filters.q.as_deref()),
+        normalized_exact(filters.account.as_deref()),
+        normalized_like(filters.chat.as_deref()),
+        normalized_exact(filters.media_type.as_deref()),
+    ]
+}
+
+/// What to delete: listed rows, or every row the filters select.
+pub enum Deletion {
+    Rows(Vec<i64>),
+    Matching(DeleteLogFilters),
+}
+
+/// Deletes saved messages and their files; returns how many.
+pub async fn delete(db: &Database, what: Deletion) -> Result<usize> {
+    let keys = archive_keys(db).await;
+    let lock = SQLITE_LOCK.get_or_init(|| Mutex::new(()));
+    let _guard = lock.lock().await;
+    if !Path::new(DATABASE_PATH).exists() && !Path::new(ENCRYPTED_DATABASE_PATH).exists() {
+        return Ok(0);
+    }
+    prepare_database_file(&keys).await?;
+    let database = open_database().await?;
+    let connection = database.connect()?;
+    init_schema(&connection).await?;
+    let mut doomed: Vec<(i64, Option<String>)> = Vec::new();
+    match &what {
+        Deletion::Rows(ids) => {
+            for id in ids {
+                let mut rows = connection
+                    .query(
+                        "SELECT id, media_path FROM deleted_messages WHERE id = ?1",
+                        params![*id],
+                    )
+                    .await?;
+                if let Some(row) = rows.next().await? {
+                    doomed.push((row.get::<i64>(0)?, row.get::<Option<String>>(1)?));
+                }
+            }
+        }
+        Deletion::Matching(filters) => {
+            let [q, account, chat, media] = filter_params(filters);
+            let sql =
+                format!("SELECT deleted_messages.id, deleted_messages.media_path {FILTERED_ROWS}");
+            let mut rows = connection
+                .query(
+                    &sql,
+                    params![
+                        q.as_deref(),
+                        account.as_deref(),
+                        chat.as_deref(),
+                        media.as_deref()
+                    ],
+                )
+                .await?;
+            while let Some(row) = rows.next().await? {
+                doomed.push((row.get::<i64>(0)?, row.get::<Option<String>>(1)?));
+            }
+        }
+    }
+    for (id, _) in &doomed {
+        connection
+            .execute("DELETE FROM deleted_messages WHERE id = ?1", params![*id])
+            .await?;
+    }
+    if !doomed.is_empty() {
+        connection.execute("VACUUM", ()).await?;
+    }
+    drop(connection);
+    drop(database);
+    seal_database_file(&keys).await?;
+    for (_, file) in &doomed {
+        if let Some(file) = file {
+            media::remove(file).await;
+        }
+    }
+    Ok(doomed.len())
 }
 
 /// The passwords of the encrypted archive file. It is sealed with the storage key; `legacy` opens
@@ -838,18 +976,62 @@ async fn read_delete_log_from_connection(
     connection: &Connection,
     filters: DeleteLogFilters,
 ) -> Result<Value> {
-    let query = normalized_like(filters.q.as_deref());
-    let account = normalized_exact(filters.account.as_deref());
-    let chat = normalized_like(filters.chat.as_deref());
-    let media_type = normalized_exact(filters.media_type.as_deref());
+    let [query, account, chat, media_type] = filter_params(&filters);
     let limit = filters
         .limit
         .unwrap_or(DEFAULT_DELETE_LOG_LIMIT)
         .clamp(1, MAX_DELETE_LOG_LIMIT);
+    let offset = filters.offset.unwrap_or(0).max(0);
+    let order = order_by(filters.sort.as_deref());
 
+    let mut total_rows = connection
+        .query(
+            &format!("SELECT COUNT(*) {FILTERED_ROWS}"),
+            params![
+                query.as_deref(),
+                account.as_deref(),
+                chat.as_deref(),
+                media_type.as_deref()
+            ],
+        )
+        .await?;
+    let total = match total_rows.next().await? {
+        Some(row) => row.get::<i64>(0)?,
+        None => 0,
+    };
+    drop(total_rows);
+
+    let mut type_counts = serde_json::Map::new();
     let mut rows = connection
         .query(
-            r#"
+            "SELECT coalesce(media_type, 'text'), COUNT(*) FROM deleted_messages GROUP BY 1 ORDER BY 2 DESC",
+            (),
+        )
+        .await?;
+    while let Some(row) = rows.next().await? {
+        type_counts.insert(row.get::<String>(0)?, Value::from(row.get::<i64>(1)?));
+    }
+    drop(rows);
+    let mut account_counts = Vec::new();
+    let mut rows = connection
+        .query(
+            "SELECT accounts.id, accounts.name, COUNT(deleted_messages.id)
+             FROM accounts LEFT JOIN deleted_messages ON deleted_messages.account_id = accounts.id
+             GROUP BY accounts.id ORDER BY accounts.name",
+            (),
+        )
+        .await?;
+    while let Some(row) = rows.next().await? {
+        account_counts.push(serde_json::json!({
+            "id": row.get::<String>(0)?,
+            "name": row.get::<String>(1)?,
+            "count": row.get::<i64>(2)?,
+        }));
+    }
+    drop(rows);
+
+    let sql = format!(
+        r#"
             SELECT
                 deleted_messages.id,
                 deleted_messages.message_id,
@@ -875,47 +1057,21 @@ async fn read_delete_log_from_connection(
                 deleted_messages.archive_channel,
                 deleted_messages.archive_copy,
                 deleted_messages.archive_card
-            FROM deleted_messages
-            JOIN accounts ON accounts.id = deleted_messages.account_id
-            JOIN chats
-                ON chats.account_id = deleted_messages.account_id
-                AND chats.id = deleted_messages.chat_id
-            WHERE
-                (
-                    ?1 IS NULL
-                    OR lower(accounts.name) LIKE ?1
-                    OR lower(accounts.id) LIKE ?1
-                    OR lower(chats.title) LIKE ?1
-                    OR lower(chats.id) LIKE ?1
-                    OR lower(coalesce(chats.username, '')) LIKE ?1
-                    OR lower(coalesce(deleted_messages.sender_id, '')) LIKE ?1
-                    OR lower(coalesce(deleted_messages.sender_name, '')) LIKE ?1
-                    OR lower(coalesce(deleted_messages.sender_username, '')) LIKE ?1
-                    OR lower(coalesce(deleted_messages.media_type, '')) LIKE ?1
-                    OR lower(coalesce(deleted_messages.media_name, '')) LIKE ?1
-                    OR lower(deleted_messages.text) LIKE ?1
-                )
-                AND (
-                    ?2 IS NULL
-                    OR accounts.id = ?2
-                    OR accounts.session_file = ?2
-                )
-                AND (
-                    ?3 IS NULL
-                    OR lower(chats.id) LIKE ?3
-                    OR lower(chats.title) LIKE ?3
-                    OR lower(coalesce(chats.username, '')) LIKE ?3
-                )
-                AND (?4 IS NULL OR deleted_messages.media_type = ?4)
-            ORDER BY deleted_messages.id DESC
-            LIMIT ?5
-            "#,
+            {FILTERED_ROWS}
+            ORDER BY {order}
+            LIMIT ?5 OFFSET ?6
+        "#
+    );
+    let mut rows = connection
+        .query(
+            &sql,
             params![
                 query.as_deref(),
                 account.as_deref(),
                 chat.as_deref(),
                 media_type.as_deref(),
-                limit
+                limit,
+                offset
             ],
         )
         .await?;
@@ -967,6 +1123,10 @@ async fn read_delete_log_from_connection(
     Ok(serde_json::json!({
         "messages": messages,
         "limit": limit,
+        "offset": offset,
+        "total": total,
+        "types": type_counts,
+        "accounts": account_counts,
     }))
 }
 
@@ -1011,6 +1171,105 @@ mod tests {
     use super::*;
     use std::env;
     use std::time::Instant;
+
+    #[tokio::test]
+    async fn the_delete_log_sorts_pages_and_counts() {
+        let path = env::temp_dir().join(format!(
+            "fly_antidelete_log_{}.sqlite",
+            uuid::Uuid::new_v4()
+        ));
+        let database = Builder::new_local(&path).build().await.unwrap();
+        let connection = database.connect().unwrap();
+        init_schema(&connection).await.unwrap();
+        connection
+            .execute_batch(
+                r#"
+                INSERT INTO accounts VALUES ('a', 'Alpha', 'a.session');
+                INSERT INTO chats VALUES ('a', 'c1', 'Zeta chat', 'User', NULL, NULL, NULL);
+                INSERT INTO chats VALUES ('a', 'c2', 'Beta chat', 'User', NULL, NULL, NULL);
+                INSERT INTO deleted_messages (account_id, chat_id, message_id, text, sent_at, deleted_at, media_type, media_size)
+                    VALUES ('a', 'c1', 1, 'hello', 's', '10', NULL, NULL);
+                INSERT INTO deleted_messages (account_id, chat_id, message_id, text, sent_at, deleted_at, media_type, media_size)
+                    VALUES ('a', 'c2', 2, '', 's', '20', 'photo', 500);
+                INSERT INTO deleted_messages (account_id, chat_id, message_id, text, sent_at, deleted_at, media_type, media_size)
+                    VALUES ('a', 'c1', 3, 'bye', 's', '30', 'video', 9000);
+                "#,
+            )
+            .await
+            .unwrap();
+        let ids = |value: &Value| {
+            value["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|m| m["message_id"].as_i64().unwrap())
+                .collect::<Vec<_>>()
+        };
+        let read =
+            |filters: DeleteLogFilters| read_delete_log_from_connection(&connection, filters);
+
+        let newest = read(DeleteLogFilters::default()).await.unwrap();
+        assert_eq!(ids(&newest), vec![3, 2, 1]);
+        assert_eq!(newest["total"], 3);
+        assert_eq!(newest["types"]["text"], 1);
+        assert_eq!(newest["accounts"][0]["count"], 3);
+
+        let oldest = read(DeleteLogFilters {
+            sort: Some("oldest".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        assert_eq!(ids(&oldest), vec![1, 2, 3]);
+        let by_chat = read(DeleteLogFilters {
+            sort: Some("chat".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        assert_eq!(ids(&by_chat), vec![2, 3, 1]);
+        let by_size = read(DeleteLogFilters {
+            sort: Some("size".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        assert_eq!(ids(&by_size), vec![3, 2, 1]);
+
+        let text_only = read(DeleteLogFilters {
+            media_type: Some("text".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        assert_eq!(ids(&text_only), vec![1]);
+        assert_eq!(text_only["total"], 1);
+
+        let page = read(DeleteLogFilters {
+            limit: Some(1),
+            offset: Some(1),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        assert_eq!(ids(&page), vec![2]);
+        assert_eq!(page["total"], 3);
+
+        let injected = read(DeleteLogFilters {
+            sort: Some("id; DROP TABLE chats".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            ids(&injected),
+            vec![3, 2, 1],
+            "unknown sorts fall back to newest"
+        );
+        drop(connection);
+        drop(database);
+        let _ = std::fs::remove_file(path);
+    }
 
     #[tokio::test]
     async fn read_store_builds_hierarchy_and_limits_each_chat_to_100_messages() {

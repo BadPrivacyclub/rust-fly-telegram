@@ -449,6 +449,42 @@ pub async fn clear_antidelete(
     }
 }
 
+#[derive(Deserialize)]
+pub struct DeleteSavedRequest {
+    #[serde(default)]
+    ids: Vec<i64>,
+    /// Every message the filters select, instead of `ids`; needs `confirm`.
+    #[serde(default)]
+    filter: Option<crate::anti_delete::DeleteLogFilters>,
+    #[serde(default)]
+    confirm: String,
+}
+
+pub async fn delete_antidelete(
+    State(state): State<AppState>,
+    Json(body): Json<DeleteSavedRequest>,
+) -> Response {
+    let what = match body.filter {
+        Some(filter) => {
+            if body.confirm != "DELETE" {
+                return api_error(StatusCode::BAD_REQUEST, "type DELETE to confirm");
+            }
+            crate::anti_delete::Deletion::Matching(filter)
+        }
+        None if body.ids.is_empty() => {
+            return api_error(StatusCode::BAD_REQUEST, "nothing selected");
+        }
+        None if body.ids.len() > 5000 => {
+            return api_error(StatusCode::BAD_REQUEST, "at most 5000 messages at once");
+        }
+        None => crate::anti_delete::Deletion::Rows(body.ids),
+    };
+    match crate::anti_delete::delete(state.db(), what).await {
+        Ok(removed) => Json(json!({ "ok": true, "removed": removed })).into_response(),
+        Err(error) => api_error(StatusCode::INTERNAL_SERVER_ERROR, format!("{error:#}")),
+    }
+}
+
 pub async fn antidelete(State(state): State<AppState>) -> Response {
     Json(crate::anti_delete::store(state.db()).await).into_response()
 }

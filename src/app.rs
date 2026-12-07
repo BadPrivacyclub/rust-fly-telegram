@@ -23,6 +23,7 @@ pub struct Services {
     pub automations: Arc<crate::automations::Engine>,
     pub recovery: Arc<crate::recovery::Recovery>,
     pub antistalk: Arc<crate::antistalk::AntiStalk>,
+    pub session_guard: Arc<crate::session_guard::SessionGuard>,
 }
 
 impl Services {
@@ -84,5 +85,6 @@ pub async fn test_services() -> Arc<Services> {
         automations: crate::automations::Engine::new(),
         recovery: crate::recovery::Recovery::new(),
         antistalk: crate::antistalk::AntiStalk::new(),
+        session_guard: crate::session_guard::SessionGuard::new(),
     })
 }

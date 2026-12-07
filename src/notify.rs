@@ -41,6 +41,8 @@ pub enum Topic {
     Permissions,
     /// People Anti-stalk finds following the accounts.
     AntiStalk,
+    /// Sessions that were taken over, changed, or just signed in.
+    SessionGuard,
 }
 
 impl Topic {
@@ -54,6 +56,7 @@ impl Topic {
             Topic::Jobs => (key::NOTIFY_JOBS, true),
             Topic::Permissions => (key::NOTIFY_PERMISSIONS, true),
             Topic::AntiStalk => (key::NOTIFY_ANTISTALK, true),
+            Topic::SessionGuard => (key::NOTIFY_SESSION_GUARD, true),
         }
     }
 }

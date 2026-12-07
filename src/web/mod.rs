@@ -21,6 +21,7 @@ mod api;
 pub mod auth;
 mod device_api;
 mod export_api;
+mod guard_api;
 mod inbox_api;
 mod offsite_api;
 mod panel_api;
@@ -157,6 +158,12 @@ fn dashboard_router(state: AppState, panel_auth: Arc<auth::PanelAuth>) -> Router
         .route("/api/antistalk/action", post(antistalk_api::action))
         .route("/api/antistalk/clear", post(antistalk_api::clear))
         .route("/api/antistalk/export.csv", get(antistalk_api::export))
+        .route("/api/session-guard", get(guard_api::overview))
+        .route("/api/session-guard/settings", post(guard_api::save))
+        .route("/api/session-guard/check", post(guard_api::check))
+        .route("/api/session-guard/kill", post(guard_api::kill))
+        .route("/api/session-guard/clear", post(guard_api::clear))
+        .route("/api/antidelete/delete", post(api::delete_antidelete))
         .route("/api/inbox", get(inbox_api::page))
         .route("/api/inbox/read", post(inbox_api::mark_read))
         .route("/api/inbox/action", post(inbox_api::act))
@@ -680,6 +687,44 @@ mod tests {
             .await;
         assert_eq!(right.status_code(), 200);
         assert!(right.headers().get("set-cookie").is_some());
+    }
+
+    #[tokio::test]
+    async fn session_guard_and_antidelete_deletion_api() {
+        let (server, services) = dashboard_server().await;
+        let cookie = login(&server, &services).await;
+        let get =
+            |path: &'static str| local(&server, "GET", path).add_header("cookie", cookie.clone());
+        let post =
+            |path: &'static str| local(&server, "POST", path).add_header("cookie", cookie.clone());
+
+        let overview: serde_json::Value = get("/api/session-guard").await.json();
+        assert_eq!(overview["settings"]["enabled"], true);
+        assert_eq!(overview["settings"]["auto_terminate"], true);
+        assert!(overview["incidents"].as_array().unwrap().is_empty());
+        let res = post("/api/session-guard/settings")
+            .json(&json!({ "enabled": true, "auto_terminate": false, "interval_seconds": 5, "notify_new": false, "check_own": true }))
+            .await;
+        assert_eq!(res.status_code(), 200, "{}", res.text());
+        let saved = crate::session_guard::settings(&services.db).await;
+        assert_eq!(saved.interval_seconds, 30);
+        assert!(!saved.auto_terminate);
+        let res = post("/api/session-guard/kill")
+            .json(&json!({ "user_id": 1, "hash": "x" }))
+            .await;
+        assert_eq!(res.status_code(), 400);
+        let res = post("/api/session-guard/kill")
+            .json(&json!({ "user_id": 1, "hash": "123" }))
+            .await;
+        assert_eq!(res.status_code(), 400, "the account is not connected");
+        assert_eq!(post("/api/session-guard/clear").await.status_code(), 200);
+
+        let res = post("/api/antidelete/delete").json(&json!({})).await;
+        assert_eq!(res.status_code(), 400, "nothing selected");
+        let res = post("/api/antidelete/delete")
+            .json(&json!({ "filter": { "chat": "x" } }))
+            .await;
+        assert_eq!(res.status_code(), 400, "a filter needs the confirmation");
     }
 
     #[tokio::test]

@@ -23,6 +23,7 @@ pub mod key {
     pub const NOTIFY_JOBS: &str = "notify.jobs";
     pub const NOTIFY_PERMISSIONS: &str = "notify.permissions";
     pub const NOTIFY_ANTISTALK: &str = "notify.antistalk";
+    pub const NOTIFY_SESSION_GUARD: &str = "notify.session_guard";
     pub const NOTIFY_CHANNEL: &str = "notify.channel";
 }
 
@@ -53,6 +54,7 @@ pub const TOGGLES: &[(&str, &str, bool)] = &[
     (key::NOTIFY_JOBS, "set.notify_jobs", true),
     (key::NOTIFY_PERMISSIONS, "set.notify_permissions", true),
     (key::NOTIFY_ANTISTALK, "set.notify_antistalk", true),
+    (key::NOTIFY_SESSION_GUARD, "set.notify_session_guard", true),
     (key::NOTIFY_CHANNEL, "set.notify_channel", false),
 ];
 

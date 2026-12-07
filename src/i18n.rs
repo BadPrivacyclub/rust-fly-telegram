@@ -141,6 +141,11 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("set.captcha", "Group CAPTCHA", "Капча в группах"),
     ("set.notify_errors", "Notify: errors", "Уведомления: ошибки"),
     (
+        "set.notify_session_guard",
+        "Notify: session guard",
+        "Уведомления: защита сеансов",
+    ),
+    (
         "set.notify_antistalk",
         "Notify: Anti-stalk",
         "Уведомления: Anti-stalk",

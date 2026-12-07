@@ -120,6 +120,18 @@ async fn run_action(
             notifier.resolve(action, &label);
             Ok(label)
         }
+        "guard.kill" => {
+            let (user, hash) = subject.split_once(':').context("invalid session")?;
+            let account =
+                crate::session_guard::kill(&state.services, user.parse()?, hash.parse()?).await?;
+            let outcome = if lang == Lang::Ru {
+                format!("Сеанс завершён ({account})")
+            } else {
+                format!("Session ended ({account})")
+            };
+            notifier.resolve(action, &outcome);
+            Ok(outcome)
+        }
         "stalk.watch" | "stalk.white" => {
             let user = subject.parse::<i64>()?;
             let (list, outcome) = if kind == "stalk.watch" {

@@ -35,6 +35,7 @@ mod recovery;
 mod restart;
 mod runtime;
 mod service;
+mod session_guard;
 mod session_security;
 mod settings;
 mod storage;
@@ -150,6 +151,7 @@ async fn run() -> Result<()> {
         automations: automations::Engine::new(),
         recovery: recovery::Recovery::new(),
         antistalk: antistalk::AntiStalk::new(),
+        session_guard: session_guard::SessionGuard::new(),
     });
     automations::spawn(Arc::clone(&services), Arc::clone(&services.automations));
     recovery::spawn(Arc::clone(&services));
@@ -160,6 +162,7 @@ async fn run() -> Result<()> {
     loader::schedule::spawn(Arc::clone(&loader));
     offsite::spawn(Arc::clone(&services));
     antistalk::spawn(Arc::clone(&services));
+    session_guard::spawn(Arc::clone(&services));
 
     {
         let loader_w = Arc::clone(&loader);

@@ -13,6 +13,21 @@
     .module-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
     .log-box { max-height: calc(100vh - 230px); overflow: auto; }
     .msg-card { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--bg-elev); }
+    .msg-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+    .msg-head { display: flex; gap: 10px; align-items: flex-start; }
+    .msg-head .who { flex: 1; min-width: 0; }
+    .msg-head .who b { overflow-wrap: anywhere; }
+    .msg-ava { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff; flex: none; }
+    .msg-type { display: inline-flex; align-items: center; gap: 4px; }
+    .msg-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-faint); }
+    .msg-meta span { display: inline-flex; gap: 4px; align-items: center; }
+    .msg-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ad-day { font-size: 12px; font-weight: 650; color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; margin-top: 6px; }
+    .ad-filters { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr; gap: 8px; }
+    @media (max-width: 900px) { .ad-filters { grid-template-columns: 1fr 1fr; } }
+    .ad-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .chip[data-ad-type] { cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
     .msg-text { white-space: pre-wrap; word-break: break-word; font-size: 13.5px; }
     .msg-media img, .msg-media video { max-height: 260px; max-width: 100%; border-radius: 8px; border: 1px solid var(--border); }
     .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); }
@@ -275,22 +290,32 @@
       <section class="page hidden" id="page-antidelete">
         <div class="page-head">
           <div><h1 data-i18n="Deleted messages">Deleted messages</h1><p id="ad-sub"></p></div>
-          <div class="row">
-            <input class="input" id="ad-q" data-i18n-placeholder="Search" placeholder="Search" style="width:200px">
-            <input class="input" id="ad-chat" data-i18n-placeholder="Chat" placeholder="Chat" style="width:160px">
-            <select class="input" id="ad-media" style="width:150px">
-              <option value="" data-i18n="Any type">Any type</option>
-              <option value="photo">photo</option>
-              <option value="video">video</option>
-              <option value="audio">audio</option>
-              <option value="document">document</option>
-              <option value="sticker">sticker</option>
+          <div class="row"><button class="btn btn-sm" id="ad-refresh" data-i18n="Refresh">Refresh</button></div>
+        </div>
+        <div class="card stack" style="margin-bottom:12px">
+          <div class="ad-filters">
+            <input class="input" id="ad-q" data-i18n-placeholder="Search text, sender, file" placeholder="Search text, sender, file">
+            <input class="input" id="ad-chat" data-i18n-placeholder="Chat" placeholder="Chat">
+            <select class="input" id="ad-account"><option value="" data-i18n="All accounts">All accounts</option></select>
+            <select class="input" id="ad-media"><option value="" data-i18n="Any type">Any type</option></select>
+            <select class="input" id="ad-sort">
+              <option value="newest" data-i18n="Newest first">Newest first</option>
+              <option value="oldest" data-i18n="Oldest first">Oldest first</option>
+              <option value="chat" data-i18n="By chat">By chat</option>
+              <option value="sender" data-i18n="By sender">By sender</option>
+              <option value="type" data-i18n="By type">By type</option>
+              <option value="size" data-i18n="Largest files">Largest files</option>
             </select>
           </div>
+          <div class="chips" id="ad-types"></div>
         </div>
-        <div class="card toolbar" style="margin-bottom:12px">
+        <div class="card toolbar ad-bar" style="margin-bottom:12px">
+          <label class="row small"><input type="checkbox" id="ad-select-all"> <span data-i18n="Select all shown">Select all shown</span></label>
+          <button class="btn btn-sm btn-danger" id="ad-delete-selected" disabled></button>
+          <button class="btn btn-sm" id="ad-delete-matching" data-i18n="Delete everything that matches">Delete everything that matches</button>
+          <span style="flex:1"></span>
           <label class="row small"><span data-i18n="Keep deleted messages">Keep deleted messages</span>
-            <select class="input" id="ad-retention" style="width:150px">
+            <select class="input" id="ad-retention" style="width:120px">
               <option value="0" data-i18n="Forever">Forever</option>
               <option value="7">7</option>
               <option value="30">30</option>
@@ -302,6 +327,7 @@
         </div>
         <div id="ad-disabled" class="alert warn hidden" style="margin-bottom:12px" data-i18n="Anti-delete is off. Turn it on in Settings or with .antidelete on">Anti-delete is off. Turn it on in Settings or with .antidelete on</div>
         <div class="stack" id="ad-list"></div>
+        <div class="row" style="justify-content:center;margin-top:12px"><button class="btn hidden" id="ad-more" data-i18n="Show more">Show more</button></div>
       </section>
 
       <section class="page hidden" id="page-backups">
@@ -412,6 +438,24 @@
             </div>
           </div>
 
+          <div class="card" style="grid-column:1/-1">
+            <div class="card-head"><h2><i data-icon="shield"></i> <span data-i18n="Session guard">Session guard</span></h2><button class="btn btn-sm" id="sg-check" data-i18n="Check now">Check now</button></div>
+            <div class="stack">
+              <p class="small faint" style="margin:0" data-i18n="Watches the Active sessions of every account. A session that keeps its identity but suddenly reports another system and another device was taken over; the guard ends it and warns you in the inbox and in Saved Messages. A new location alone is never enough, since a proxy can borrow any location.">Watches the Active sessions of every account. A session that keeps its identity but suddenly reports another system and another device was taken over; the guard ends it and warns you in the inbox and in Saved Messages. A new location alone is never enough, since a proxy can borrow any location.</p>
+              <div class="grid grid-2">
+                <div class="stack" style="gap:6px">
+                  <label class="row"><input type="checkbox" id="sg-enabled"> <span data-i18n="Watch sessions">Watch sessions</span></label>
+                  <label class="row"><input type="checkbox" id="sg-auto"> <span data-i18n="End taken-over sessions automatically">End taken-over sessions automatically</span></label>
+                  <label class="row"><input type="checkbox" id="sg-new"> <span data-i18n="Tell me about new sessions">Tell me about new sessions</span></label>
+                  <label class="row"><input type="checkbox" id="sg-own"> <span data-i18n="Watch the session of the userbot itself">Watch the session of the userbot itself</span></label>
+                </div>
+                <div class="field"><label for="sg-interval" data-i18n="Check every, seconds">Check every, seconds</label><input class="input" type="number" min="30" max="3600" id="sg-interval"><span class="hint" id="sg-checked"></span></div>
+              </div>
+              <div class="row"><button class="btn btn-primary btn-sm" id="sg-save" data-i18n="Save">Save</button><button class="btn btn-sm" id="sg-clear" data-i18n="Clear the log">Clear the log</button></div>
+              <div id="sg-incidents"></div>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-head"><h2 data-i18n="Panel sessions">Panel sessions</h2></div>
             <div class="stack">
@@ -507,6 +551,70 @@
       "Set a panel password so the panel is not only protected by one-time links.": "Задайте пароль панели, чтобы вход не зависел только от одноразовых ссылок.",
       "Your database is stored unencrypted. Set a master password in Settings → Security.": "База хранится без шифрования. Задайте мастер-пароль в Настройки → Безопасность.",
       "Grant permissions": "Выдать разрешения",
+      "Session guard": "Защита сеансов",
+      "Check now": "Проверить сейчас",
+      "Watches the Active sessions of every account. A session that keeps its identity but suddenly reports another system and another device was taken over; the guard ends it and warns you in the inbox and in Saved Messages. A new location alone is never enough, since a proxy can borrow any location.": "Следит за активными сеансами всех аккаунтов. Если сеанс сохранил свой идентификатор, но вдруг сообщает другую систему и другое устройство, его перехватили: защита завершает его и предупреждает во Входящих и в Избранном. Одной смены местоположения недостаточно, ведь прокси может подставить любую локацию.",
+      "Watch sessions": "Следить за сеансами",
+      "End taken-over sessions automatically": "Завершать перехваченные сеансы автоматически",
+      "Tell me about new sessions": "Сообщать о новых сеансах",
+      "Watch the session of the userbot itself": "Следить за сеансом самого юзербота",
+      "Check every, seconds": "Проверять каждые, секунд",
+      "Clear the log": "Очистить журнал",
+      "Last check": "Последняя проверка",
+      "Not checked yet": "Ещё не проверялось",
+      "Ended": "Завершён",
+      "Could not end": "Не удалось завершить",
+      "Reported": "Сообщено",
+      "Takeover": "Перехват",
+      "Changed": "Изменился",
+      "Userbot session": "Сеанс юзербота",
+      "When": "Когда",
+      "Account": "Аккаунт",
+      "What": "Что",
+      "Was": "Было",
+      "Became": "Стало",
+      "Result": "Итог",
+      "No incidents. Good.": "Инцидентов нет.",
+      "Checked": "Проверено",
+      "Search text, sender, file": "Поиск по тексту, отправителю, файлу",
+      "Newest first": "Сначала новые",
+      "Oldest first": "Сначала старые",
+      "By chat": "По чату",
+      "By sender": "По отправителю",
+      "By type": "По типу",
+      "Largest files": "Сначала большие файлы",
+      "Select all shown": "Выбрать все показанные",
+      "Delete everything that matches": "Удалить всё по фильтру",
+      "Show more": "Показать ещё",
+      "Text": "Текст",
+      "Photo": "Фото",
+      "Image": "Изображение",
+      "Video": "Видео",
+      "Voice": "Голосовое",
+      "File": "Файл",
+      "Sticker": "Стикер",
+      "Poll": "Опрос",
+      "Location": "Геопозиция",
+      "Place": "Место",
+      "Dice": "Кубик",
+      "Link": "Ссылка",
+      "Other": "Другое",
+      "Today": "Сегодня",
+      "Yesterday": "Вчера",
+      "Open file": "Открыть файл",
+      "Unknown sender": "Неизвестный отправитель",
+      "Select": "Выбрать",
+      "Sent": "Отправлено",
+      "Lived for": "Прожило",
+      "Copy text": "Копировать текст",
+      "Archive channel": "Канал-архив",
+      "Delete": "Удалить",
+      "Delete selected": "Удалить выбранные",
+      "Delete the selected messages and their files from this computer?": "Удалить выбранные сообщения и их файлы с этого компьютера?",
+      "Delete every saved message that matches the filters, with its files?": "Удалить все сохранённые сообщения, подходящие под фильтры, вместе с файлами?",
+      "Delete this message and its file from this computer?": "Удалить это сообщение и его файл с этого компьютера?",
+      "Copied": "Скопировано",
+      "Could not copy": "Не удалось скопировать",
       "People who keep turning up in your groups.": "Люди, которые снова и снова оказываются в ваших группах.",
       "Export CSV": "Экспорт CSV",
       "Scan now": "Сканировать сейчас",
@@ -944,7 +1052,7 @@
       $("sidebar").classList.remove("open");
       Fly.store.set("fly.page", page);
       if (location.hash !== `#${page}`) history.replaceState(null, "", `#${page}`);
-      ({ antistalk: loadAntistalk, inbox: loadInbox, overview: () => { loadStatus(); loadWidgets(); }, accounts: loadAccounts, export: loadExports, recovery: loadRecovery, automations: loadRules, tasks: loadJobs, modules: loadModules, logs: () => loadLogs(true), antidelete: () => { loadAdSettings(); loadDeleted(); }, backups: () => { loadSettings(); loadOffsite(); }, settings: () => { loadSettings(); loadPremium(); loadDevices(); loadPanelSessions(); } })[page]?.();
+      ({ antistalk: loadAntistalk, inbox: loadInbox, overview: () => { loadStatus(); loadWidgets(); }, accounts: loadAccounts, export: loadExports, recovery: loadRecovery, automations: loadRules, tasks: loadJobs, modules: loadModules, logs: () => loadLogs(true), antidelete: () => { loadAdSettings(); loadDeleted(); }, backups: () => { loadSettings(); loadOffsite(); }, settings: () => { loadSettings(); loadPremium(); loadDevices(); loadPanelSessions(); loadGuard(); } })[page]?.();
     }
     document.querySelectorAll(".nav-item").forEach((el) => el.addEventListener("click", () => showPage(el.dataset.page)));
     $("menu-toggle").addEventListener("click", () => $("sidebar").classList.toggle("open"));
@@ -1717,7 +1825,7 @@
     let adTimer = null;
     function scheduleDeleted() { clearTimeout(adTimer); adTimer = setTimeout(loadDeleted, 300); }
     ["ad-q", "ad-chat"].forEach((id) => $(id).addEventListener("input", scheduleDeleted));
-    $("ad-media").addEventListener("change", loadDeleted);
+    ["ad-media", "ad-account", "ad-sort"].forEach((id) => $(id).addEventListener("change", () => loadDeleted()));
 
     function mediaUrl(path) {
       if (!path) return null;
@@ -1741,40 +1849,191 @@
       try { $("ad-retention").value = String((await Fly.api("/api/antidelete/settings")).retention_days); } catch { /* the page still works without it */ }
     }
 
-    async function loadDeleted() {
-      const params = new URLSearchParams({ limit: "200" });
+    const AD_TYPES = {
+      text: ["message", "Text"], photo: ["photo", "Photo"], image: ["image", "Image"], video: ["video", "Video"],
+      audio: ["music", "Audio"], voice: ["mic", "Voice"], file: ["file", "File"], document: ["file", "File"],
+      sticker: ["sticker", "Sticker"], contact: ["user", "Contact"], poll: ["poll", "Poll"], geo: ["pin", "Location"],
+      venue: ["pin", "Place"], dice: ["dice", "Dice"], webpage: ["link", "Link"], unknown: ["dot", "Other"],
+    };
+    const AD_PAGE = 100;
+    let adMessages = [];
+    let adTotal = 0;
+    const adSelected = new Set();
+
+    function adType(type) { return AD_TYPES[type || "text"] || ["dot", type || "Other"]; }
+    function adColor(text) {
+      let h = 0;
+      for (const c of String(text)) h = (h * 31 + c.charCodeAt(0)) % 360;
+      return `hsl(${h} 55% 45%)`;
+    }
+    function adFilters() {
+      const params = new URLSearchParams({ sort: $("ad-sort").value });
       if ($("ad-q").value.trim()) params.set("q", $("ad-q").value.trim());
       if ($("ad-chat").value.trim()) params.set("chat", $("ad-chat").value.trim());
+      if ($("ad-account").value) params.set("account", $("ad-account").value);
       if ($("ad-media").value) params.set("media_type", $("ad-media").value);
+      return params;
+    }
+    function adLifetime(m) {
+      const sent = Date.parse(m.sent_at);
+      const deleted = Number(m.deleted_at) * 1000;
+      if (!sent || !deleted || deleted < sent) return "";
+      return Fly.duration(Math.round((deleted - sent) / 1000));
+    }
+    function adDay(ts) {
+      const d = new Date(ts);
+      const today = new Date();
+      const yesterday = new Date(Date.now() - 86400000);
+      if (d.toDateString() === today.toDateString()) return Fly.t("Today");
+      if (d.toDateString() === yesterday.toDateString()) return Fly.t("Yesterday");
+      return d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+    }
+
+    function adCard(m) {
+      const archived = m.archive?.copy_id && m.media_type && /^\d+$/.test(String(m.account?.id ?? ""));
+      const url = mediaUrl(m.media_path) || (archived ? `/api/antidelete/archive/${m.account.id}/${m.archive.copy_id}` : null);
+      let media = "";
+      if (url) {
+        if (["photo", "image", "sticker"].includes(m.media_type)) media = `<div class="msg-media"><img src="${url}" alt="" loading="lazy"></div>`;
+        else if (m.media_type === "video") media = `<div class="msg-media"><video src="${url}" controls preload="none"></video></div>`;
+        else if (["audio", "voice"].includes(m.media_type)) media = `<audio src="${url}" controls preload="none"></audio>`;
+        else media = `<a class="btn btn-sm" href="${url}" target="_blank" rel="noopener">${Fly.icon("download")} ${esc(Fly.t("Open file"))}</a>`;
+      }
+      const [icon, label] = adType(m.media_type);
+      const who = m.sender_name || m.sender_username || m.sender_id || Fly.t("Unknown sender");
+      const sent = Date.parse(m.sent_at);
+      const deleted = Number(m.deleted_at) * 1000;
+      const lifetime = adLifetime(m);
+      const selected = adSelected.has(m.id);
+      return `<div class="msg-card ${selected ? "selected" : ""}" data-ad-id="${m.id}">
+        <div class="msg-head">
+          <input type="checkbox" data-ad-select="${m.id}" ${selected ? "checked" : ""} aria-label="${esc(Fly.t("Select"))}">
+          <div class="msg-ava" style="background:${adColor(who)}">${esc(String(who).trim().slice(0, 1).toUpperCase() || "?")}</div>
+          <div class="who">
+            <div><b>${esc(who)}</b>${m.sender_username && m.sender_name ? ` <span class="faint small">@${esc(m.sender_username)}</span>` : ""}</div>
+            <div class="small faint">${Fly.icon("message")} ${esc(m.chat?.title || "?")} · ${esc(m.account?.name || "")}</div>
+          </div>
+          <span class="badge msg-type" title="${esc(m.media_type || "text")}">${Fly.icon(icon)} ${esc(Fly.t(label))}</span>
+        </div>
+        <div class="msg-text">${m.text ? esc(m.text) : `<span class="faint">${esc(Fly.t("(no text)"))}</span>`}</div>
+        ${media}
+        <div class="msg-meta">
+          ${sent ? `<span title="${esc(Fly.t("Sent"))}">${Fly.icon("clock")} ${esc(new Date(sent).toLocaleString())}</span>` : ""}
+          ${deleted ? `<span title="${esc(Fly.t("Deleted"))}">${Fly.icon("trash")} ${esc(new Date(deleted).toLocaleString())}</span>` : ""}
+          ${lifetime ? `<span title="${esc(Fly.t("Lived for"))}">${Fly.icon("hourglass")} ${esc(lifetime)}</span>` : ""}
+          ${m.media_size ? `<span>${Fly.icon("box")} ${esc(Fly.bytes(m.media_size))}</span>` : ""}
+          ${m.media_name ? `<span>${Fly.icon("file")} ${esc(m.media_name)}</span>` : ""}
+          ${m.sender_id ? `<span>id ${esc(m.sender_id)}</span>` : ""}
+        </div>
+        <div class="msg-actions">
+          ${m.text ? `<button class="btn btn-sm" data-ad-copy="${m.id}">${Fly.icon("clipboard")} ${esc(Fly.t("Copy text"))}</button>` : ""}
+          ${m.archive?.link ? `<a class="btn btn-sm" href="${esc(m.archive.link)}" target="_blank" rel="noopener">${Fly.icon("external")} ${esc(Fly.t("Archive channel"))}</a>` : ""}
+          <button class="btn btn-sm btn-danger" data-ad-delete="${m.id}">${Fly.icon("trash")} ${esc(Fly.t("Delete"))}</button>
+        </div>
+      </div>`;
+    }
+
+    function renderDeleted() {
+      const byDay = $("ad-sort").value === "newest" || $("ad-sort").value === "oldest";
+      let html = "";
+      let lastDay = "";
+      for (const m of adMessages) {
+        if (byDay && m.deleted_at) {
+          const day = adDay(Number(m.deleted_at) * 1000);
+          if (day !== lastDay) { html += `<div class="ad-day">${esc(day)}</div>`; lastDay = day; }
+        }
+        html += adCard(m);
+      }
+      $("ad-list").innerHTML = html || `<div class="empty">${esc(Fly.t("Nothing here yet"))}</div>`;
+      $("ad-more").classList.toggle("hidden", adMessages.length >= adTotal);
+      $("ad-sub").textContent = `${adMessages.length} / ${adTotal} ${Fly.t("messages")}`;
+      updateAdSelection();
+    }
+
+    function updateAdSelection() {
+      const button = $("ad-delete-selected");
+      button.disabled = !adSelected.size;
+      button.textContent = `${Fly.t("Delete selected")} (${adSelected.size})`;
+      $("ad-select-all").checked = adMessages.length > 0 && adMessages.every((m) => adSelected.has(m.id));
+    }
+
+    function renderAdFacets(data) {
+      const types = data.types || {};
+      const current = $("ad-media").value;
+      const options = Object.keys(types);
+      if (current && !options.includes(current)) options.push(current);
+      $("ad-media").innerHTML = `<option value="">${esc(Fly.t("Any type"))}</option>` + options.map((t) => `<option value="${esc(t)}" ${t === current ? "selected" : ""}>${esc(Fly.t(adType(t)[1]))}${types[t] != null ? ` (${types[t]})` : ""}</option>`).join("");
+      $("ad-types").innerHTML = Object.entries(types).map(([t, count]) => {
+        const [icon, label] = adType(t);
+        return `<span class="chip ${t === current ? "active" : ""}" data-ad-type="${esc(t)}">${Fly.icon(icon)} ${esc(Fly.t(label))} <b>${count}</b></span>`;
+      }).join("");
+      const account = $("ad-account").value;
+      $("ad-account").innerHTML = `<option value="">${esc(Fly.t("All accounts"))}</option>` + (data.accounts || []).map((a) => `<option value="${esc(a.id)}" ${a.id === account ? "selected" : ""}>${esc(a.name)} (${a.count})</option>`).join("");
+    }
+
+    async function loadDeleted(more) {
+      const params = adFilters();
+      params.set("limit", String(AD_PAGE));
+      params.set("offset", String(more ? adMessages.length : 0));
       let data;
       try { data = await Fly.api(`/api/deletelog?${params}`); } catch { return; }
       if (!settingsData) await loadSettings();
       const on = settingsData?.toggles?.find((t) => t.key === "handlers.antidelete.enabled")?.enabled;
       $("ad-disabled").classList.toggle("hidden", !!on);
       if (data.error) { $("ad-list").innerHTML = `<div class="alert err">${esc(data.error)}</div>`; return; }
-      const messages = data.messages || [];
-      $("ad-sub").textContent = `${messages.length} ${Fly.t("messages")}`;
-      $("ad-list").innerHTML = messages.map((m) => {
-        const archived = m.archive?.copy_id && m.media_type && /^\d+$/.test(String(m.account?.id ?? ""));
-        const url = mediaUrl(m.media_path) || (archived ? `/api/antidelete/archive/${m.account.id}/${m.archive.copy_id}` : null);
-        let media = "";
-        if (url) {
-          if (["photo", "image", "sticker"].includes(m.media_type)) media = `<div class="msg-media"><img src="${url}" alt="" loading="lazy"></div>`;
-          else if (m.media_type === "video") media = `<div class="msg-media"><video src="${url}" controls preload="none"></video></div>`;
-          else if (m.media_type === "audio") media = `<audio src="${url}" controls preload="none"></audio>`;
-          else media = `<a href="${url}" target="_blank" rel="noopener">${esc(Fly.t("Open media"))}</a>`;
-        }
-        const deleted = m.deleted_at ? new Date(Number(m.deleted_at) * 1000).toLocaleString() : "";
-        return `<div class="msg-card">
-          <div class="row between"><div><b>${esc(m.chat?.title || "?")}</b> <span class="faint small">${esc(m.chat?.kind || "")} · ${esc(m.account?.name || "")}${m.sender_name ? ` · ${esc(m.sender_name)}` : ""}${m.sender_username ? ` @${esc(m.sender_username)}` : ""}${m.sender_id ? ` · ${esc(m.sender_id)}` : ""}</span></div>
-            <span class="small faint">${Fly.icon("trash")} ${esc(deleted)}</span></div>
-          <div class="msg-text">${m.text ? esc(m.text) : `<span class="faint">${esc(Fly.t("(no text)"))}</span>`}</div>
-          ${m.media_type ? `<div class="chips"><span class="badge">${esc(m.media_type)}</span>${m.media_size ? `<span class="badge">${esc(Fly.bytes(m.media_size))}</span>` : ""}${m.media_name ? `<span class="badge">${esc(m.media_name)}</span>` : ""}</div>` : ""}
-          ${media}
-          ${m.archive?.link ? `<a class="small" href="${esc(m.archive.link)}" target="_blank" rel="noopener">${Fly.icon("external")} ${esc(Fly.t("Open in the archive channel"))}</a>` : ""}
-        </div>`;
-      }).join("") || `<div class="empty">${esc(Fly.t("Nothing here yet"))}</div>`;
+      if (!more) { adMessages = []; adSelected.clear(); }
+      adMessages = adMessages.concat(data.messages || []);
+      adTotal = data.total ?? adMessages.length;
+      renderAdFacets(data);
+      renderDeleted();
     }
+
+    async function deleteSaved(body, question) {
+      if (!confirm(question)) return;
+      const result = await action(() => Fly.api("/api/antidelete/delete", { body }), null).catch(() => null);
+      if (result) Fly.toast(`${Fly.t("Deleted")}: ${result.removed}`, "ok");
+      loadDeleted();
+    }
+
+    $("ad-refresh").addEventListener("click", () => loadDeleted());
+    $("ad-more").addEventListener("click", () => loadDeleted(true));
+    $("ad-types").addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-ad-type]");
+      if (!chip) return;
+      $("ad-media").value = $("ad-media").value === chip.dataset.adType ? "" : chip.dataset.adType;
+      loadDeleted();
+    });
+    $("ad-select-all").addEventListener("change", (e) => {
+      for (const m of adMessages) { if (e.target.checked) adSelected.add(m.id); else adSelected.delete(m.id); }
+      renderDeleted();
+    });
+    $("ad-delete-selected").addEventListener("click", () => deleteSaved(
+      { ids: [...adSelected] },
+      `${Fly.t("Delete the selected messages and their files from this computer?")} (${adSelected.size})`));
+    $("ad-delete-matching").addEventListener("click", () => {
+      const params = adFilters();
+      const filter = Object.fromEntries(params.entries());
+      delete filter.sort;
+      deleteSaved({ filter, confirm: "DELETE" }, `${Fly.t("Delete every saved message that matches the filters, with its files?")} (${adTotal})`);
+    });
+    $("ad-list").addEventListener("change", (e) => {
+      const box = e.target.closest("[data-ad-select]");
+      if (!box) return;
+      const id = Number(box.dataset.adSelect);
+      if (box.checked) adSelected.add(id); else adSelected.delete(id);
+      box.closest(".msg-card")?.classList.toggle("selected", box.checked);
+      updateAdSelection();
+    });
+    $("ad-list").addEventListener("click", async (e) => {
+      const copy = e.target.closest("[data-ad-copy]");
+      if (copy) {
+        const m = adMessages.find((x) => x.id === Number(copy.dataset.adCopy));
+        try { await navigator.clipboard.writeText(m?.text || ""); Fly.toast(Fly.t("Copied"), "ok"); } catch { Fly.toast(Fly.t("Could not copy"), "err"); }
+        return;
+      }
+      const del = e.target.closest("[data-ad-delete]");
+      if (del) deleteSaved({ ids: [Number(del.dataset.adDelete)] }, Fly.t("Delete this message and its file from this computer?"));
+    });
 
     $("restore-btn").addEventListener("click", async () => {
       const file = $("restore-file").files[0];
@@ -1808,6 +2067,50 @@
       if (!key) return;
       await action(() => Fly.api("/api/settings", { body: { toggles: { [key]: e.target.checked } } }), "Saved").catch(() => {});
       loadSettings();
+    });
+
+    async function loadGuard() {
+      let g;
+      try { g = await Fly.api("/api/session-guard"); } catch { return; }
+      const s = g.settings;
+      $("sg-enabled").checked = s.enabled;
+      $("sg-auto").checked = s.auto_terminate;
+      $("sg-new").checked = s.notify_new;
+      $("sg-own").checked = s.check_own;
+      $("sg-interval").value = s.interval_seconds;
+      const checks = Object.values(g.checked_at || {});
+      $("sg-checked").textContent = checks.length ? `${Fly.t("Last check")}: ${new Date(Math.max(...checks) * 1000).toLocaleString()}` : Fly.t("Not checked yet");
+      const outcome = { terminated: ["ok", "Ended"], failed: ["err", "Could not end"], reported: ["warn", "Reported"] };
+      const kind = { hijack: "Takeover", suspicious: "Changed", own: "Userbot session" };
+      $("sg-incidents").innerHTML = g.incidents.length ? `<div style="overflow-x:auto"><table class="mp-table"><thead><tr>
+          <th>${esc(Fly.t("When"))}</th><th>${esc(Fly.t("Account"))}</th><th>${esc(Fly.t("What"))}</th><th>${esc(Fly.t("Was"))}</th><th>${esc(Fly.t("Became"))}</th><th>${esc(Fly.t("Result"))}</th></tr></thead><tbody>${g.incidents.map((i) => {
+          const [badge, label] = outcome[i.outcome] || ["", i.outcome];
+          const describe = (x) => x ? [x.device, `${x.platform} ${x.system}`.trim(), `${x.app} ${x.app_version}`.trim(), [x.ip, x.country].filter(Boolean).join(" ")].filter(Boolean).join(", ") : "-";
+          return `<tr><td class="small">${esc(new Date(i.at * 1000).toLocaleString())}</td><td>${esc(i.account)}</td>
+            <td><span class="badge ${i.kind === "suspicious" ? "warn" : "err"}">${esc(Fly.t(kind[i.kind] || i.kind))}</span></td>
+            <td class="small">${esc(describe(i.old))}</td><td class="small">${esc(describe(i.new))}</td>
+            <td><span class="badge ${badge}" title="${esc(i.error || "")}">${esc(Fly.t(label))}</span></td></tr>`;
+        }).join("")}</tbody></table></div>` : `<p class="small faint" style="margin:0">${esc(Fly.t("No incidents. Good."))}</p>`;
+    }
+    $("sg-save").addEventListener("click", async () => {
+      const body = { enabled: $("sg-enabled").checked, auto_terminate: $("sg-auto").checked, notify_new: $("sg-new").checked, check_own: $("sg-own").checked, interval_seconds: Number($("sg-interval").value) || 60 };
+      await action(() => Fly.api("/api/session-guard/settings", { body }), "Saved").catch(() => {});
+      loadGuard();
+    });
+    $("sg-check").addEventListener("click", async () => {
+      $("sg-check").disabled = true;
+      const result = await action(() => Fly.api("/api/session-guard/check", { method: "POST" }), null).catch(() => null);
+      $("sg-check").disabled = false;
+      if (result) {
+        const failed = result.results.filter((r) => !r.ok);
+        if (failed.length) Fly.toast(failed.map((r) => `${r.account}: ${r.error}`).join("; "), "err");
+        else Fly.toast(`${Fly.t("Checked")}: ${result.results.length}`, "ok");
+      }
+      loadGuard();
+    });
+    $("sg-clear").addEventListener("click", async () => {
+      await action(() => Fly.api("/api/session-guard/clear", { method: "POST" }), "Saved").catch(() => {});
+      loadGuard();
     });
 
     async function loadPanelSessions() {

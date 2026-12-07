@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.4
+
+### New
+
+- **Session guard** (Settings): checks the Active sessions of every account every minute. A
+  session that keeps its hash but reports another operating system and another device is
+  ended automatically, with a warning in the inbox and in Saved Messages of the account. When
+  Telegram refuses (the userbot session is younger than 24 hours), every connected account is
+  told in Saved Messages which session to end, as "the session A became B", and the inbox
+  offers to try again. A change of location alone never counts. New sessions, changes of only
+  the system or only the device, and a change of the userbot session itself are reported. An
+  incident log, a check now button, and settings for each part.
+
+### Changes
+
+- **Deleted messages page**: filters by account and by type (text, photo, video, voice, and
+  more) with counts and icons, six sorts, days as headings, how long each message lived, the
+  sender as a coloured initial, paging with Show more, and copying the text. Messages can be
+  selected and deleted from the archive with their files, one by one, as a selection, or
+  everything that matches the filters.
+
 ## 0.3.3
 
 ### New
